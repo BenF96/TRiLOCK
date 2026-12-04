@@ -1,0 +1,54 @@
+name: Supabase keep-alive
+
+# Supabase's free plan pauses a project after about a week with no activity. The lock's
+# 30s heartbeat normally keeps the database busy, but if the lock is off or offline for a
+# week (e.g. a school break) the project would pause and the whole system go down.
+# This pings the project's API every 2 days so that never happens.
+#
+# Needs two repository secrets (Settings -> Secrets and variables -> Actions):
+#   SUPABASE_URL       e.g. https://<project-ref>.supabase.co
+#   SUPABASE_ANON_KEY  the project's anon (public) key
+#
+# GitHub disables scheduled workflows after 60 days without a commit to the repo (it
+# emails first) - re-enable it from the Actions tab if that happens.
+
+on:
+  schedule:
+    - cron: "17 3 */2 * *" # 03:17 UTC every 2 days
+  workflow_dispatch: # "Run workflow" button for a manual ping
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Ping Supabase
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_ANON_KEY" ]; then
+            echo "::error::Set the SUPABASE_URL and SUPABASE_ANON_KEY repository secrets."
+            exit 1
+          fi
+          base="${SUPABASE_URL%/}"
+
+          # A small read through the REST API (goes through to Postgres). With row-level
+          # security on, the anon key may get an empty list back - still counts as a request.
+          code=$(curl -sS -o /dev/null -w "%{http_code}" --retry 3 --retry-delay 10 \
+            -H "apikey: $SUPABASE_ANON_KEY" \
+            -H "Authorization: Bearer $SUPABASE_ANON_KEY" \
+            "$base/rest/v1/settings?select=id&limit=1")
+          echo "REST API: HTTP $code"
+
+          # Auth service health check
+          auth=$(curl -sS -o /dev/null -w "%{http_code}" --retry 3 --retry-delay 10 \
+            -H "apikey: $SUPABASE_ANON_KEY" \
+            "$base/auth/v1/health")
+          echo "Auth API: HTTP $auth"
+
+          # 540 = project already paused: restore it from the Supabase dashboard
+          if [ "$code" -ge 500 ] || [ "$auth" -ge 500 ] || [ "$code" = "000" ]; then
+            echo "::error::Supabase did not respond normally (REST $code, Auth $auth). If it's paused, restore it in the Supabase dashboard."
+            exit 1
+          fi
