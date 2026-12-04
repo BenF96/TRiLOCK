@@ -86,6 +86,58 @@
         </div>
     </div>
 
+    <!-- Enroll a new bypass card on the lock's reader -->
+    <div class="p-6 rounded-3xl glass-card border border-slate-800/80 shadow-2xl space-y-4">
+        <div class="flex items-center gap-3 border-b border-slate-800/80 pb-4">
+            <div class="w-9 h-9 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-400 flex items-center justify-center">
+                <i class="fa-solid fa-nfc-symbol"></i>
+            </div>
+            <div>
+                <h3 class="text-base font-bold text-white tracking-tight">Enroll a New Bypass Card</h3>
+                <p class="text-xs text-slate-400 font-mono">Tap a new card on the lock's RFID reader. It replaces the user's current card.</p>
+            </div>
+        </div>
+
+        @if($used >= $limit)
+            <p class="text-sm text-rose-300"><i class="fa-solid fa-ban mr-1"></i> The limit is reached. You can still enroll a replacement card for a user who already has bypass.</p>
+        @endif
+
+        @if($mainControllers->isEmpty())
+            <p class="text-sm text-slate-400">No ESP32 main controller is registered. Add one under <a href="{{ route('devices.index') }}" class="text-cyan-400 hover:underline">Devices</a> first.</p>
+        @else
+            <div class="flex flex-col md:flex-row gap-3">
+                <select id="bypassEnrollUser" class="flex-1 px-3.5 py-2.5 glass-input rounded-xl text-white text-sm">
+                    <option value="">Select user…</option>
+                    @foreach($activeUsers as $user)
+                        <option value="{{ $user->id }}">
+                            {{ $user->full_name }} ({{ $user->employee_student_id }}){{ $user->activeRfidCard ? ' — current card '.$user->activeRfidCard->card_uid.($user->activeRfidCard->bypass_mfa ? ' [bypass]' : '') : ' — no card yet' }}
+                        </option>
+                    @endforeach
+                </select>
+
+                @if($mainControllers->count() > 1)
+                    <select id="bypassEnrollDevice" class="px-3.5 py-2.5 glass-input rounded-xl text-white text-sm">
+                        @foreach($mainControllers as $device)
+                            <option value="{{ $device->id }}">{{ $device->device_name }}</option>
+                        @endforeach
+                    </select>
+                @else
+                    <input type="hidden" id="bypassEnrollDevice" value="{{ $mainControllers->first()->id }}">
+                @endif
+
+                <button type="button" id="bypassEnrollStart"
+                        class="px-5 py-2.5 bg-linear-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-white font-bold rounded-xl text-xs shadow-lg shadow-amber-500/20 transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+                    <i class="fa-solid fa-wifi"></i> Scan Card on Reader
+                </button>
+                <button type="button" id="bypassEnrollCancel" class="hidden px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-semibold transition cursor-pointer">
+                    Cancel
+                </button>
+            </div>
+
+            <div id="bypassEnrollStatus" class="hidden text-sm rounded-xl px-4 py-3 border"></div>
+        @endif
+    </div>
+
     <!-- Registered bypass users -->
     <div class="p-6 sm:p-7 rounded-3xl glass-card border border-slate-800/80 shadow-2xl space-y-5">
         <div class="flex items-center gap-3 border-b border-slate-800/80 pb-4">
@@ -149,3 +201,113 @@
 
 </div>
 @endsection
+
+@push('scripts')
+<script>
+(() => {
+    const startBtn  = document.getElementById('bypassEnrollStart');
+    if (!startBtn) return;
+
+    const cancelBtn = document.getElementById('bypassEnrollCancel');
+    const userSel   = document.getElementById('bypassEnrollUser');
+    const deviceEl  = document.getElementById('bypassEnrollDevice');
+    const statusEl  = document.getElementById('bypassEnrollStatus');
+    const csrf      = document.querySelector('meta[name="csrf-token"]').content;
+
+    let token = null;
+    let sse = null;
+
+    const STYLES = {
+        info:    'border-cyan-500/30 bg-cyan-500/10 text-cyan-200',
+        success: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200',
+        error:   'border-rose-500/30 bg-rose-500/10 text-rose-200',
+    };
+
+    function show(msg, kind = 'info') {
+        statusEl.className = 'text-sm rounded-xl px-4 py-3 border ' + STYLES[kind];
+        statusEl.textContent = msg;
+    }
+
+    function busy(on) {
+        startBtn.disabled = on;
+        userSel.disabled = on;
+        cancelBtn.classList.toggle('hidden', !on);
+    }
+
+    async function post(url, body) {
+        const r = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf },
+            body: JSON.stringify(body),
+        });
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok || data.status === 'error') {
+            throw new Error(data.message || ('Request failed (HTTP ' + r.status + ')'));
+        }
+        return data;
+    }
+
+    async function abort(msg) {
+        if (sse) { sse.close(); sse = null; }
+        if (token) {
+            const t = token;
+            token = null;
+            try { await post('{{ route("enroll.cancel") }}', { session_token: t }); } catch (_) {}
+        }
+        busy(false);
+        if (msg) show(msg, 'error');
+    }
+
+    startBtn.addEventListener('click', async () => {
+        const userId = userSel.value;
+        if (!userId) { show('Select a user first.', 'error'); return; }
+
+        statusEl.classList.remove('hidden');
+        busy(true);
+        show('Starting enrollment session…');
+
+        try {
+            token = (await post('{{ route("enroll.session.start") }}', { device_id: deviceEl.value })).session_token;
+            await post('{{ route("enroll.rfid.start") }}', { session_token: token });
+        } catch (e) {
+            await abort(e.message);
+            return;
+        }
+
+        sse = new EventSource('{{ route("enroll.rfid.status") }}?session_token=' + encodeURIComponent(token));
+
+        sse.addEventListener('status', e => show(e.data));
+
+        sse.addEventListener('success', async e => {
+            sse.close(); sse = null;
+            const uid = JSON.parse(e.data).rfid_uid;
+            show('Card ' + uid + ' scanned. Saving as bypass card…');
+            try {
+                await post('{{ route("bypass.enroll") }}', { session_token: token, user_id: userId });
+                token = null;
+                show('Bypass card ' + uid + ' enrolled.', 'success');
+                setTimeout(() => window.location.reload(), 800);
+            } catch (err) {
+                await abort(err.message);
+            }
+        });
+
+        sse.addEventListener('step_error', e => abort(e.data));
+
+        sse.onerror = () => {
+            // The stream closes itself after a result; only treat a drop mid-scan as an error
+            if (sse) abort('Lost connection to the server while waiting for the card. Try again.');
+        };
+    });
+
+    cancelBtn.addEventListener('click', () => abort('Enrollment cancelled.'));
+    window.addEventListener('beforeunload', () => {
+        if (token) fetch('{{ route("enroll.cancel") }}', {
+            method: 'POST', keepalive: true,
+            headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-TOKEN': csrf },
+            body: JSON.stringify({ session_token: token }),
+        });
+    });
+})();
+</script>
+@endpush

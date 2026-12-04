@@ -4,7 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Models\RfidCard;
 use App\Models\Setting;
+use App\Models\Device;
 use App\Models\User;
+use App\Services\EnrollmentService;
 use Illuminate\Http\Request;
 
 /**
@@ -31,9 +33,20 @@ class RfidBypassController extends Controller
             ->orderBy('first_name')
             ->get();
 
+        // Hardware enrollment: any active non-admin user can get a newly scanned bypass card
+        $activeUsers = User::where('status', 'active')
+            ->where('role', '!=', 'admin')
+            ->with('activeRfidCard')
+            ->orderBy('first_name')
+            ->get();
+
+        $mainControllers = Device::where('device_type', 'esp32_main')->orderBy('device_name')->get();
+
         return view('bypass.index', [
-            'bypassCards'   => $bypassCards,
-            'eligibleUsers' => $eligibleUsers,
+            'bypassCards'     => $bypassCards,
+            'eligibleUsers'   => $eligibleUsers,
+            'activeUsers'     => $activeUsers,
+            'mainControllers' => $mainControllers,
             'limit'         => (int) $settings->bypass_user_limit,
             'used'          => self::usedSlots(),
         ]);
@@ -64,6 +77,40 @@ class RfidBypassController extends Controller
         UserController::notifyDevicesToSync();
 
         return back()->with('warning', "{$user->full_name} (card {$card->card_uid}) can now unlock the door with RFID alone - fingerprint + PIN skipped.");
+    }
+
+    /**
+     * Saves a card scanned on the lock's reader (via the enrollment session started from
+     * this page) as the user's bypass card. Replaces the user's current active card.
+     */
+    public function enroll(Request $request, EnrollmentService $service)
+    {
+        $validated = $request->validate([
+            'session_token' => 'required|string|max:64',
+            'user_id'       => 'required|exists:users,id',
+        ]);
+
+        $user = User::findOrFail($validated['user_id']);
+        if ($user->status !== 'active') {
+            return response()->json(['status' => 'error', 'message' => "{$user->full_name}'s account is inactive."], 422);
+        }
+
+        // A user who already holds bypass is swapping cards - that doesn't take a new slot
+        $alreadyBypass = RfidCard::where('user_id', $user->id)->where('bypass_mfa', true)->exists();
+        $limit = (int) Setting::getSettings()->bypass_user_limit;
+        if (!$alreadyBypass && self::usedSlots() >= $limit) {
+            return response()->json(['status' => 'error', 'message' => "Bypass limit reached ({$limit}). Revoke a user or raise the limit first."], 422);
+        }
+
+        try {
+            $card = $service->commitBypassCard($validated['session_token'], $user);
+        } catch (\Throwable $e) {
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
+        }
+
+        session()->flash('warning', "Bypass card {$card->card_uid} enrolled for {$user->full_name} - it unlocks the door with RFID alone.");
+
+        return response()->json(['status' => 'ok', 'card_uid' => $card->card_uid]);
     }
 
     public function destroy(RfidCard $card)

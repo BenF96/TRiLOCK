@@ -90,6 +90,7 @@ Route::middleware(['auth', 'admin'])->group(function () {
     // RFID Bypass (cards that unlock on a tap alone, skipping fingerprint + PIN)
     Route::get('/rfid-bypass', [RfidBypassController::class, 'index'])->name('bypass.index');
     Route::post('/rfid-bypass', [RfidBypassController::class, 'store'])->name('bypass.store');
+    Route::post('/rfid-bypass/enroll', [RfidBypassController::class, 'enroll'])->name('bypass.enroll');
     Route::post('/rfid-bypass/limit', [RfidBypassController::class, 'updateLimit'])->name('bypass.limit');
     Route::delete('/rfid-bypass/{card}', [RfidBypassController::class, 'destroy'])->name('bypass.destroy');
 

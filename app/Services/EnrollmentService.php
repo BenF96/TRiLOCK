@@ -442,6 +442,60 @@ class EnrollmentService
     }
 
     // -------------------------------------------------------------------------
+    // RFID Bypass enrollment (RFID Bypass page)
+    // -------------------------------------------------------------------------
+
+    /**
+     * Saves the card scanned in this session as $user's RFID card, flagged as a bypass
+     * card (unlocks on a tap alone). Uses the UID the lock reported for this session,
+     * never one from the browser. The user's other active cards are disabled, as when
+     * an admin assigns a replacement card. The caller enforces the bypass user limit.
+     *
+     * @throws \RuntimeException
+     */
+    public function commitBypassCard(string $token, User $user): RfidCard
+    {
+        $session = $this->getSession($token);
+        if (!$session || empty($session['rfid_uid'])) {
+            throw new \RuntimeException('No scanned card in this session - scan the card on the reader first.');
+        }
+
+        $uid = $session['rfid_uid'];
+
+        $card = DB::transaction(function () use ($uid, $user) {
+            if (RfidCard::where('card_uid', $uid)->exists()) {
+                throw new \RuntimeException("RFID UID {$uid} is already registered.");
+            }
+
+            RfidCard::where('user_id', $user->id)->where('status', 'active')
+                ->update(['status' => 'disabled', 'bypass_mfa' => false]);
+
+            return RfidCard::create([
+                'user_id'     => $user->id,
+                'card_uid'    => $uid,
+                'status'      => 'active',
+                'bypass_mfa'  => true,
+                'assigned_at' => now(),
+            ]);
+        });
+
+        $this->log($token, $session['admin_id'] ?? null, $user->id, 'commit', 'completed',
+            ['rfid_uid' => $uid, 'bypass_mfa' => true],
+            "Bypass RFID card {$uid} enrolled for {$user->full_name}");
+
+        try {
+            $this->esp32->finishEnrollment($token);
+        } catch (\Throwable) {
+            // Non-fatal - the card is already saved
+        }
+
+        $this->destroySession($token);
+        \App\Http\Controllers\UserController::notifyDevicesToSync();
+
+        return $card;
+    }
+
+    // -------------------------------------------------------------------------
     // Step: Cancel / Rollback
     // -------------------------------------------------------------------------
 

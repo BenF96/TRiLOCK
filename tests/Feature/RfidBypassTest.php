@@ -98,6 +98,49 @@ class RfidBypassTest extends TestCase
         $this->assertSame(3, Setting::getSettings()->bypass_user_limit);
     }
 
+    private function scanOnReader(string $uid): string
+    {
+        $service = app(\App\Services\EnrollmentService::class);
+        $token = $service->startSession($this->admin->id, \App\Models\Device::where('device_type', 'esp32_main')->value('id'));
+        $service->receiveRfidResult($token, $uid);
+
+        return $token;
+    }
+
+    public function test_enrolling_a_scanned_card_makes_it_the_users_bypass_card()
+    {
+        $token = $this->scanOnReader('11 22 33 44');
+
+        $this->actingAs($this->admin)
+            ->postJson(route('bypass.enroll'), ['session_token' => $token, 'user_id' => $this->card->user_id])
+            ->assertOk()->assertJson(['status' => 'ok', 'card_uid' => '11 22 33 44']);
+
+        $new = RfidCard::where('card_uid', '11 22 33 44')->firstOrFail();
+        $this->assertTrue($new->bypass_mfa);
+        $this->assertSame($this->card->user_id, $new->user_id);
+        $this->assertSame('disabled', $this->card->fresh()->status); // old card replaced
+
+        $this->tapBypass('11 22 33 44')->assertOk()->assertJson(['status' => 'granted']);
+    }
+
+    public function test_enrollment_without_a_scanned_card_or_over_the_limit_is_refused()
+    {
+        $service = app(\App\Services\EnrollmentService::class);
+        $token = $service->startSession($this->admin->id, \App\Models\Device::where('device_type', 'esp32_main')->value('id'));
+
+        $this->actingAs($this->admin)
+            ->postJson(route('bypass.enroll'), ['session_token' => $token, 'user_id' => $this->card->user_id])
+            ->assertStatus(422);
+
+        Setting::getSettings()->update(['bypass_user_limit' => 0]);
+        $token = $this->scanOnReader('55 66 77 88');
+
+        $this->actingAs($this->admin)
+            ->postJson(route('bypass.enroll'), ['session_token' => $token, 'user_id' => $this->card->user_id])
+            ->assertStatus(422);
+        $this->assertFalse(RfidCard::where('card_uid', '55 66 77 88')->exists());
+    }
+
     public function test_disabled_or_lost_bypass_card_is_denied()
     {
         $this->card->update(['bypass_mfa' => true]);
