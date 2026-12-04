@@ -446,14 +446,15 @@ class EnrollmentService
     // -------------------------------------------------------------------------
 
     /**
-     * Saves the card scanned in this session as $user's RFID card, flagged as a bypass
-     * card (unlocks on a tap alone). Uses the UID the lock reported for this session,
-     * never one from the browser. The user's other active cards are disabled, as when
-     * an admin assigns a replacement card. The caller enforces the bypass user limit.
+     * Creates a NEW user whose only credential is the card scanned in this session,
+     * flagged as a bypass card (unlocks on a tap alone - no fingerprint or PIN enrolled).
+     * User and card are written in one transaction, so a failure leaves nothing behind.
+     * Uses the UID the lock reported for this session, never one from the browser. The
+     * caller validates $data and enforces the bypass user limit.
      *
      * @throws \RuntimeException
      */
-    public function commitBypassCard(string $token, User $user): RfidCard
+    public function commitBypassUser(string $token, array $data): RfidCard
     {
         $session = $this->getSession($token);
         if (!$session || empty($session['rfid_uid'])) {
@@ -462,13 +463,22 @@ class EnrollmentService
 
         $uid = $session['rfid_uid'];
 
-        $card = DB::transaction(function () use ($uid, $user) {
+        $card = DB::transaction(function () use ($uid, $data) {
             if (RfidCard::where('card_uid', $uid)->exists()) {
                 throw new \RuntimeException("RFID UID {$uid} is already registered.");
             }
 
-            RfidCard::where('user_id', $user->id)->where('status', 'active')
-                ->update(['status' => 'disabled', 'bypass_mfa' => false]);
+            $user = User::create([
+                'employee_student_id' => $data['employee_student_id'],
+                'first_name'          => $data['first_name'],
+                'middle_name'         => $data['middle_name'] ?? null,
+                'last_name'           => $data['last_name'],
+                'name'                => "{$data['first_name']} {$data['last_name']}",
+                'email'               => $data['email'],
+                'password'            => Hash::make(\Illuminate\Support\Str::random(32)),
+                'role'                => $data['role'],
+                'status'              => 'active',
+            ]);
 
             return RfidCard::create([
                 'user_id'     => $user->id,
@@ -479,9 +489,10 @@ class EnrollmentService
             ]);
         });
 
+        $user = $card->user;
         $this->log($token, $session['admin_id'] ?? null, $user->id, 'commit', 'completed',
             ['rfid_uid' => $uid, 'bypass_mfa' => true],
-            "Bypass RFID card {$uid} enrolled for {$user->full_name}");
+            "New bypass user {$user->full_name} enrolled with RFID card {$uid} (no fingerprint/PIN)");
 
         try {
             $this->esp32->finishEnrollment($token);

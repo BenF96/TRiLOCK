@@ -93,46 +93,66 @@
                 <i class="fa-solid fa-nfc-symbol"></i>
             </div>
             <div>
-                <h3 class="text-base font-bold text-white tracking-tight">Enroll a New Bypass Card</h3>
-                <p class="text-xs text-slate-400 font-mono">Tap a new card on the lock's RFID reader. It replaces the user's current card.</p>
+                <h3 class="text-base font-bold text-white tracking-tight">Enroll a New Bypass User</h3>
+                <p class="text-xs text-slate-400 font-mono">Creates a new user whose only credential is an RFID card tapped on the lock's reader. No fingerprint or PIN.</p>
             </div>
         </div>
 
         @if($used >= $limit)
-            <p class="text-sm text-rose-300"><i class="fa-solid fa-ban mr-1"></i> The limit is reached. You can still enroll a replacement card for a user who already has bypass.</p>
-        @endif
-
-        @if($mainControllers->isEmpty())
+            <p class="text-sm text-rose-300"><i class="fa-solid fa-ban mr-1"></i> The limit is reached. Revoke a user or raise the limit to enroll another.</p>
+        @elseif($mainControllers->isEmpty())
             <p class="text-sm text-slate-400">No ESP32 main controller is registered. Add one under <a href="{{ route('devices.index') }}" class="text-cyan-400 hover:underline">Devices</a> first.</p>
         @else
-            <div class="flex flex-col md:flex-row gap-3">
-                <select id="bypassEnrollUser" class="flex-1 px-3.5 py-2.5 glass-input rounded-xl text-white text-sm">
-                    <option value="">Select user…</option>
-                    @foreach($activeUsers as $user)
-                        <option value="{{ $user->id }}">
-                            {{ $user->full_name }} ({{ $user->employee_student_id }}){{ $user->activeRfidCard ? ' — current card '.$user->activeRfidCard->card_uid.($user->activeRfidCard->bypass_mfa ? ' [bypass]' : '') : ' — no card yet' }}
-                        </option>
-                    @endforeach
-                </select>
-
-                @if($mainControllers->count() > 1)
-                    <select id="bypassEnrollDevice" class="px-3.5 py-2.5 glass-input rounded-xl text-white text-sm">
-                        @foreach($mainControllers as $device)
-                            <option value="{{ $device->id }}">{{ $device->device_name }}</option>
-                        @endforeach
+            <form id="bypassEnrollForm" class="grid grid-cols-1 md:grid-cols-3 gap-3" onsubmit="return false">
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Employee / Student ID *</label>
+                    <input type="text" name="employee_student_id" required maxlength="100" class="w-full px-3.5 py-2.5 glass-input rounded-xl text-white text-sm">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Email *</label>
+                    <input type="email" name="email" required maxlength="255" class="w-full px-3.5 py-2.5 glass-input rounded-xl text-white text-sm">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Role *</label>
+                    <select name="role" required class="w-full px-3.5 py-2.5 glass-input rounded-xl text-white text-sm">
+                        <option value="student">Student</option>
+                        <option value="faculty">Faculty</option>
+                        <option value="lab_tech">Lab Tech</option>
                     </select>
-                @else
-                    <input type="hidden" id="bypassEnrollDevice" value="{{ $mainControllers->first()->id }}">
-                @endif
+                </div>
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">First Name *</label>
+                    <input type="text" name="first_name" required maxlength="255" class="w-full px-3.5 py-2.5 glass-input rounded-xl text-white text-sm">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Middle Name</label>
+                    <input type="text" name="middle_name" maxlength="255" class="w-full px-3.5 py-2.5 glass-input rounded-xl text-white text-sm">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">Last Name *</label>
+                    <input type="text" name="last_name" required maxlength="255" class="w-full px-3.5 py-2.5 glass-input rounded-xl text-white text-sm">
+                </div>
 
-                <button type="button" id="bypassEnrollStart"
-                        class="px-5 py-2.5 bg-linear-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-white font-bold rounded-xl text-xs shadow-lg shadow-amber-500/20 transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
-                    <i class="fa-solid fa-wifi"></i> Scan Card on Reader
-                </button>
-                <button type="button" id="bypassEnrollCancel" class="hidden px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-semibold transition cursor-pointer">
-                    Cancel
-                </button>
-            </div>
+                <div class="md:col-span-3 flex flex-col md:flex-row gap-3 md:justify-end">
+                    @if($mainControllers->count() > 1)
+                        <select id="bypassEnrollDevice" class="px-3.5 py-2.5 glass-input rounded-xl text-white text-sm">
+                            @foreach($mainControllers as $device)
+                                <option value="{{ $device->id }}">{{ $device->device_name }}</option>
+                            @endforeach
+                        </select>
+                    @else
+                        <input type="hidden" id="bypassEnrollDevice" value="{{ $mainControllers->first()->id }}">
+                    @endif
+
+                    <button type="button" id="bypassEnrollStart"
+                            class="px-5 py-2.5 bg-linear-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-white font-bold rounded-xl text-xs shadow-lg shadow-amber-500/20 transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
+                        <i class="fa-solid fa-wifi"></i> Scan Card &amp; Enroll
+                    </button>
+                    <button type="button" id="bypassEnrollCancel" class="hidden px-4 py-2.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl text-xs font-semibold transition cursor-pointer">
+                        Cancel
+                    </button>
+                </div>
+            </form>
 
             <div id="bypassEnrollStatus" class="hidden text-sm rounded-xl px-4 py-3 border"></div>
         @endif
@@ -209,7 +229,7 @@
     if (!startBtn) return;
 
     const cancelBtn = document.getElementById('bypassEnrollCancel');
-    const userSel   = document.getElementById('bypassEnrollUser');
+    const form      = document.getElementById('bypassEnrollForm');
     const deviceEl  = document.getElementById('bypassEnrollDevice');
     const statusEl  = document.getElementById('bypassEnrollStatus');
     const csrf      = document.querySelector('meta[name="csrf-token"]').content;
@@ -230,7 +250,7 @@
 
     function busy(on) {
         startBtn.disabled = on;
-        userSel.disabled = on;
+        form.querySelectorAll('input, select').forEach(el => el.disabled = on);
         cancelBtn.classList.toggle('hidden', !on);
     }
 
@@ -258,15 +278,24 @@
         if (msg) show(msg, 'error');
     }
 
+    function formData() {
+        const data = Object.fromEntries(new FormData(form).entries());
+        data.middle_name = data.middle_name || null;
+        return data;
+    }
+
     startBtn.addEventListener('click', async () => {
-        const userId = userSel.value;
-        if (!userId) { show('Select a user first.', 'error'); return; }
+        if (!form.reportValidity()) return;
+        const details = formData();
 
         statusEl.classList.remove('hidden');
         busy(true);
-        show('Starting enrollment session…');
+        show('Checking details…');
 
         try {
+            // Validate first, so nobody taps a card for details that would be rejected
+            await post('{{ route("bypass.enroll") }}', { ...details, check_only: true });
+            show('Starting enrollment session…');
             token = (await post('{{ route("enroll.session.start") }}', { device_id: deviceEl.value })).session_token;
             await post('{{ route("enroll.rfid.start") }}', { session_token: token });
         } catch (e) {
@@ -283,9 +312,9 @@
             const uid = JSON.parse(e.data).rfid_uid;
             show('Card ' + uid + ' scanned. Saving as bypass card…');
             try {
-                await post('{{ route("bypass.enroll") }}', { session_token: token, user_id: userId });
+                await post('{{ route("bypass.enroll") }}', { ...details, session_token: token });
                 token = null;
-                show('Bypass card ' + uid + ' enrolled.', 'success');
+                show('New user enrolled with bypass card ' + uid + '.', 'success');
                 setTimeout(() => window.location.reload(), 800);
             } catch (err) {
                 await abort(err.message);

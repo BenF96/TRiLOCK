@@ -33,19 +33,11 @@ class RfidBypassController extends Controller
             ->orderBy('first_name')
             ->get();
 
-        // Hardware enrollment: any active non-admin user can get a newly scanned bypass card
-        $activeUsers = User::where('status', 'active')
-            ->where('role', '!=', 'admin')
-            ->with('activeRfidCard')
-            ->orderBy('first_name')
-            ->get();
-
         $mainControllers = Device::where('device_type', 'esp32_main')->orderBy('device_name')->get();
 
         return view('bypass.index', [
             'bypassCards'     => $bypassCards,
             'eligibleUsers'   => $eligibleUsers,
-            'activeUsers'     => $activeUsers,
             'mainControllers' => $mainControllers,
             'limit'         => (int) $settings->bypass_user_limit,
             'used'          => self::usedSlots(),
@@ -80,35 +72,40 @@ class RfidBypassController extends Controller
     }
 
     /**
-     * Saves a card scanned on the lock's reader (via the enrollment session started from
-     * this page) as the user's bypass card. Replaces the user's current active card.
+     * Enrolls a NEW user whose only credential is a card scanned on the lock's reader,
+     * registered as a bypass card (no fingerprint or PIN). With check_only the details
+     * and limit are validated without saving - the page does that before starting the
+     * scan, so the admin isn't asked to tap a card for a form that would be rejected.
      */
     public function enroll(Request $request, EnrollmentService $service)
     {
         $validated = $request->validate([
-            'session_token' => 'required|string|max:64',
-            'user_id'       => 'required|exists:users,id',
+            'check_only'          => 'nullable|boolean',
+            'session_token'       => 'exclude_if:check_only,true|required|string|max:64',
+            'employee_student_id' => 'required|string|max:100|unique:users,employee_student_id',
+            'first_name'          => 'required|string|max:255',
+            'middle_name'         => 'nullable|string|max:255',
+            'last_name'           => 'required|string|max:255',
+            'email'               => 'required|email|max:255|unique:users,email',
+            'role'                => 'required|in:student,faculty,lab_tech',
         ]);
 
-        $user = User::findOrFail($validated['user_id']);
-        if ($user->status !== 'active') {
-            return response()->json(['status' => 'error', 'message' => "{$user->full_name}'s account is inactive."], 422);
-        }
-
-        // A user who already holds bypass is swapping cards - that doesn't take a new slot
-        $alreadyBypass = RfidCard::where('user_id', $user->id)->where('bypass_mfa', true)->exists();
         $limit = (int) Setting::getSettings()->bypass_user_limit;
-        if (!$alreadyBypass && self::usedSlots() >= $limit) {
+        if (self::usedSlots() >= $limit) {
             return response()->json(['status' => 'error', 'message' => "Bypass limit reached ({$limit}). Revoke a user or raise the limit first."], 422);
         }
 
+        if ($request->boolean('check_only')) {
+            return response()->json(['status' => 'ok']);
+        }
+
         try {
-            $card = $service->commitBypassCard($validated['session_token'], $user);
+            $card = $service->commitBypassUser($validated['session_token'], $validated);
         } catch (\Throwable $e) {
             return response()->json(['status' => 'error', 'message' => $e->getMessage()], 422);
         }
 
-        session()->flash('warning', "Bypass card {$card->card_uid} enrolled for {$user->full_name} - it unlocks the door with RFID alone.");
+        session()->flash('warning', "New user {$card->user->full_name} enrolled with bypass card {$card->card_uid} - it unlocks the door with RFID alone.");
 
         return response()->json(['status' => 'ok', 'card_uid' => $card->card_uid]);
     }

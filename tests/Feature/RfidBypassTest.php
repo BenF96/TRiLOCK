@@ -107,37 +107,60 @@ class RfidBypassTest extends TestCase
         return $token;
     }
 
-    public function test_enrolling_a_scanned_card_makes_it_the_users_bypass_card()
+    private array $newUser = [
+        'employee_student_id' => 'BYP-0001',
+        'first_name'          => 'Bypass',
+        'last_name'           => 'Visitor',
+        'email'               => 'bypass.visitor@example.com',
+        'role'                => 'faculty',
+    ];
+
+    public function test_enrolling_creates_a_new_user_with_only_a_bypass_card()
     {
+        $this->actingAs($this->admin)
+            ->postJson(route('bypass.enroll'), [...$this->newUser, 'check_only' => true])
+            ->assertOk();
+        $this->assertFalse(User::where('email', $this->newUser['email'])->exists()); // check_only saves nothing
+
         $token = $this->scanOnReader('11 22 33 44');
 
         $this->actingAs($this->admin)
-            ->postJson(route('bypass.enroll'), ['session_token' => $token, 'user_id' => $this->card->user_id])
+            ->postJson(route('bypass.enroll'), [...$this->newUser, 'session_token' => $token])
             ->assertOk()->assertJson(['status' => 'ok', 'card_uid' => '11 22 33 44']);
 
-        $new = RfidCard::where('card_uid', '11 22 33 44')->firstOrFail();
-        $this->assertTrue($new->bypass_mfa);
-        $this->assertSame($this->card->user_id, $new->user_id);
-        $this->assertSame('disabled', $this->card->fresh()->status); // old card replaced
+        $user = User::where('email', $this->newUser['email'])->firstOrFail();
+        $this->assertSame('active', $user->status);
+        $this->assertSame('11 22 33 44', $user->activeRfidCard->card_uid);
+        $this->assertTrue($user->activeRfidCard->bypass_mfa);
+        $this->assertSame(0, $user->fingerprints()->count());
+        $this->assertSame(0, $user->accessPins()->count());
 
-        $this->tapBypass('11 22 33 44')->assertOk()->assertJson(['status' => 'granted']);
+        $this->tapBypass('11 22 33 44')->assertOk()->assertJson(['status' => 'granted', 'user' => ['id' => $user->id]]);
     }
 
-    public function test_enrollment_without_a_scanned_card_or_over_the_limit_is_refused()
+    public function test_enrollment_is_refused_without_a_scan_over_the_limit_or_with_taken_details()
     {
         $service = app(\App\Services\EnrollmentService::class);
         $token = $service->startSession($this->admin->id, \App\Models\Device::where('device_type', 'esp32_main')->value('id'));
 
+        // No card scanned in this session
         $this->actingAs($this->admin)
-            ->postJson(route('bypass.enroll'), ['session_token' => $token, 'user_id' => $this->card->user_id])
+            ->postJson(route('bypass.enroll'), [...$this->newUser, 'session_token' => $token])
             ->assertStatus(422);
 
+        // Email already in use
+        $this->actingAs($this->admin)
+            ->postJson(route('bypass.enroll'), [...$this->newUser, 'email' => $this->admin->email, 'check_only' => true])
+            ->assertStatus(422);
+
+        // Limit reached
         Setting::getSettings()->update(['bypass_user_limit' => 0]);
         $token = $this->scanOnReader('55 66 77 88');
-
         $this->actingAs($this->admin)
-            ->postJson(route('bypass.enroll'), ['session_token' => $token, 'user_id' => $this->card->user_id])
+            ->postJson(route('bypass.enroll'), [...$this->newUser, 'session_token' => $token])
             ->assertStatus(422);
+
+        $this->assertFalse(User::where('email', $this->newUser['email'])->exists());
         $this->assertFalse(RfidCard::where('card_uid', '55 66 77 88')->exists());
     }
 
