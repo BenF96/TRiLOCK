@@ -104,7 +104,9 @@ std::vector<int> readCachedFingerprintIds(const char* path, bool* parsedOk = nul
 bool tokenMatches(const String& given, const char* expected);
 void purgeRevokedFingerprints(const std::vector<int>& oldIds, const std::vector<int>& newIds);
 bool attemptOfflineUnlock(String cardUid, int fingerprintId, String pinCode, int &matchedUserId);
-void queueOfflineAccessEvent(int userId, String cardUid, int fingerprintId, const char* denialReason);
+void queueOfflineAccessEvent(int userId, String cardUid, int fingerprintId, const char* denialReason, const char* authMethod = nullptr);
+void loadBypassCards();
+int  findBypassUserId(const String& cardUid);
 void flushOfflineQueue();
 String sha256Hex(String input);
 time_t currentEpoch();
@@ -281,6 +283,16 @@ SettledKeypad keypad(makeKeymap(KEYPAD_KEYS), rowPins, colPins, KEYPAD_ROWS, KEY
 
 String  pinBuffer = "";           // Digits entered so far (plain text, in RAM only)
 bool    pinEntryActive = false;   // True while user is mid-entry
+
+// Admin-designated bypass cards (RFID Cards page -> lightning button), loaded from the
+// offline cache's "bypass_cards" list. The normal 3-factor flow is untouched for every
+// other card; only a card on this list unlocks on a tap alone (verified by the server
+// while online, matched against this synced list while offline).
+struct BypassCard {
+  String uid;
+  int    userId;
+};
+std::vector<BypassCard> bypassCards;
 
 // 3-Factor Authentication Session State
 String        currentMfaCardUid     = "";
@@ -797,6 +809,7 @@ void setup() {
   // Fetch initial settings and offline credential cache from TRILOCK Server
   fetchServerSettings();
   syncOfflineCache();
+  loadBypassCards(); // also covers a failed sync - falls back to the last cached list
   lastOfflineSyncMs = millis();
 
   // Start the inbound HTTP server for remote unlock back-channel
@@ -1140,6 +1153,17 @@ void checkRfidCard() {
     return;
   }
   noteUserInput();
+
+  // Admin bypass card: skip fingerprint + PIN and verify the card on its own. Any other
+  // card carries on through the normal 3-factor flow below.
+  if (findBypassUserId(cardUid) > 0) {
+    Serial.printf(">>> BYPASS CARD tapped: %s - verifying without fingerprint/PIN...\n", cardUid.c_str());
+    buzzerPlayNow(SND_SCAN, NOTE_COUNT(SND_SCAN));
+    resetMfaSession();
+    sendAccessRequest("rfid_bypass", "entry", cardUid, 0);
+    esp_task_wdt_reset(); // re-feed - the call above can block for up to ACCESS_HTTP_TIMEOUT_MS
+    return;
+  }
 
   currentMfaCardUid = cardUid;
   mfaSessionActive = true;
@@ -1832,16 +1856,21 @@ void sendAccessRequest(String method, String accessType, String cardUid, int fin
   }
 
   // ---------------------------------------------------------------------------------
-  // OFFLINE FALLBACK - WiFi down, or the server didn't respond. Only the full
-  // RFID+fingerprint+PIN combo is ever checked offline (see checkMfaCompletion()) so
-  // this is the same security bar as the online path, just verified locally.
+  // OFFLINE FALLBACK - WiFi down, or the server didn't respond. Ordinary cards need the
+  // full RFID+fingerprint+PIN combo offline too (see checkMfaCompletion()); only a card
+  // on the admin's synced bypass list unlocks on its own, exactly as it would online.
   // ---------------------------------------------------------------------------------
   Serial.println(WiFi.status() == WL_CONNECTED
     ? "Server unreachable - checking offline credential cache..."
     : "WiFi disconnected - checking offline credential cache...");
 
   int offlineUserId = 0;
-  if (method == "multi_factor" && attemptOfflineUnlock(cardUid, fingerprintId, pinCode, offlineUserId)) {
+  if (method == "rfid_bypass" && (offlineUserId = findBypassUserId(cardUid)) > 0) {
+    Serial.println(">>> OFFLINE BYPASS ACCESS GRANTED (card on synced bypass list) <<<");
+    buzzerPlayNow(SND_SCAN, NOTE_COUNT(SND_SCAN));
+    unlockDoor();
+    queueOfflineAccessEvent(offlineUserId, cardUid, 0, nullptr, "rfid_bypass");
+  } else if (method == "multi_factor" && attemptOfflineUnlock(cardUid, fingerprintId, pinCode, offlineUserId)) {
     Serial.println(">>> OFFLINE ACCESS GRANTED (matched local cache) <<<");
     buzzerPlayNow(SND_SCAN, NOTE_COUNT(SND_SCAN));
     unlockDoor();
@@ -1922,6 +1951,7 @@ void syncOfflineCache() {
     }
   }
   Serial.println("Offline credential cache synced to flash.");
+  loadBypassCards();
 
   // An empty active list is far more likely a server-side glitch than every user being
   // revoked at once - never let it wipe the sensor. Individual deletions still arrive
@@ -2026,6 +2056,43 @@ void purgeRevokedFingerprints(const std::vector<int>& oldIds, const std::vector<
   }
 }
 
+// Reloads the bypass card list from the offline cache file into RAM. Only the
+// "bypass_cards" array is parsed (JSON filter), so this stays cheap on a large cache.
+// Leaves the current list alone if the file can't be read.
+void loadBypassCards() {
+  if (!LittleFS.exists(OFFLINE_CACHE_PATH)) return;
+  File f = LittleFS.open(OFFLINE_CACHE_PATH, "r");
+  if (!f) return;
+
+  JsonDocument filter;
+  filter["bypass_cards"][0]["card_uid"] = true;
+  filter["bypass_cards"][0]["user_id"]  = true;
+
+  JsonDocument doc;
+  DeserializationError err = deserializeJson(doc, f, DeserializationOption::Filter(filter));
+  f.close();
+  if (err) {
+    Serial.println("Bypass card list unreadable - keeping previous list.");
+    return;
+  }
+
+  bypassCards.clear();
+  for (JsonObject entry : doc["bypass_cards"].as<JsonArray>()) {
+    const char* uid = entry["card_uid"] | "";
+    int userId      = entry["user_id"] | 0;
+    if (strlen(uid) > 0 && userId > 0) bypassCards.push_back({String(uid), userId});
+  }
+  Serial.printf("Bypass card list loaded: %u card(s).\n", (unsigned)bypassCards.size());
+}
+
+// User ID of the bypass card with this UID, or 0 if it isn't a bypass card.
+int findBypassUserId(const String& cardUid) {
+  for (const BypassCard& card : bypassCards) {
+    if (cardUid.equalsIgnoreCase(card.uid)) return card.userId;
+  }
+  return 0;
+}
+
 // Checks a collected RFID+fingerprint+PIN combo against the cached offline credential
 // list. All three must be present and match the same synced entry - never a partial
 // (single-factor) match, matching the server's online multi_factor rule.
@@ -2072,7 +2139,7 @@ bool attemptOfflineUnlock(String cardUid, int fingerprintId, String pinCode, int
 // Silently drops the event once OFFLINE_QUEUE_MAX_ENTRIES is reached rather than growing
 // flash usage unboundedly if the device stays offline for a long stretch.
 // denialReason: nullptr = granted; otherwise the event is a denied attempt.
-void queueOfflineAccessEvent(int userId, String cardUid, int fingerprintId, const char* denialReason) {
+void queueOfflineAccessEvent(int userId, String cardUid, int fingerprintId, const char* denialReason, const char* authMethod) {
   int queuedCount = 0;
   if (offlineQueuePending) {
     File countFile = LittleFS.open(OFFLINE_QUEUE_PATH, "r");
@@ -2106,6 +2173,7 @@ void queueOfflineAccessEvent(int userId, String cardUid, int fingerprintId, cons
   // was backfilled, which can be hours later. 0 if NTP hasn't synced since boot.
   doc["occurred_at"] = (long)currentEpoch();
   if (denialReason) doc["denial_reason"] = denialReason;
+  if (authMethod) doc["auth_method"] = authMethod; // e.g. "rfid_bypass"; absent = full 3-factor
   serializeJson(doc, f);
   f.println();
   f.close();
@@ -2163,6 +2231,8 @@ void flushOfflineQueue() {
     if (occurredAt > 0) payload["occurred_at"] = occurredAt;
     const char* queuedDenial = doc["denial_reason"] | (const char*)nullptr;
     if (queuedDenial) payload["denial_reason"] = queuedDenial;
+    const char* queuedMethod = doc["auth_method"] | (const char*)nullptr;
+    if (queuedMethod) payload["auth_method"] = queuedMethod;
 
     String jsonPayload;
     serializeJson(payload, jsonPayload);

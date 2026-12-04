@@ -23,6 +23,7 @@ class AccessLog extends Model
         'lockout_active'             => 'Attempt during security lockout',
         'unidentified_capture'       => 'Unlinked camera capture',
         'offline_no_match'           => 'No match in offline credential cache (server unreachable)',
+        'bypass_not_authorized'      => 'RFID card is not an authorized bypass card',
     ];
 
     /**

@@ -84,6 +84,7 @@ Route::middleware(['auth', 'admin'])->group(function () {
     Route::post('/rfid/{card}/assign', [RfidController::class, 'assign'])->name('rfid.assign');
     Route::patch('/rfid/{card}/toggle-status', [RfidController::class, 'toggleStatus'])->name('rfid.toggle-status');
     Route::patch('/rfid/{card}/mark-lost', [RfidController::class, 'markLost'])->name('rfid.mark-lost');
+    Route::patch('/rfid/{card}/toggle-bypass', [RfidController::class, 'toggleBypass'])->name('rfid.toggle-bypass');
     Route::delete('/rfid/{card}', [RfidController::class, 'destroy'])->name('rfid.destroy');
 
     // Fingerprint Management

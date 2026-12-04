@@ -13,11 +13,14 @@ class RfidCard extends Model
         'user_id',
         'card_uid',
         'status',
+        'bypass_mfa',
         'assigned_at',
     ];
 
     protected $casts = [
         'assigned_at' => 'datetime',
+        // Admin "bypass" card: a tap alone unlocks the door, skipping fingerprint + PIN
+        'bypass_mfa'  => 'boolean',
     ];
 
     public function user()

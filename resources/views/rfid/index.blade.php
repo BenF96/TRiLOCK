@@ -74,6 +74,11 @@
                                 <span class="px-2.5 py-1 rounded-lg text-xs font-mono font-bold uppercase tracking-wider border {{ $card->status === 'active' ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : ($card->status === 'lost' ? 'bg-rose-500/15 text-rose-300 border-rose-500/30' : 'bg-slate-800 text-slate-400 border-slate-700') }}">
                                     {{ $card->status }}
                                 </span>
+                                @if($card->bypass_mfa)
+                                    <span class="ml-1 inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-mono font-bold uppercase tracking-wider border bg-amber-500/15 text-amber-300 border-amber-500/30" title="This card unlocks the door with an RFID tap alone - fingerprint and PIN are skipped">
+                                        <i class="fa-solid fa-bolt mr-1 text-[10px]"></i> Bypass
+                                    </span>
+                                @endif
                             </td>
                             <td class="py-3.5 px-3 text-right">
                                 <div class="flex items-center justify-end gap-1.5">
@@ -84,6 +89,24 @@
                                             <i class="fa-solid fa-power-off"></i>
                                         </button>
                                     </form>
+
+                                    @if($card->bypass_mfa)
+                                        <form method="POST" action="{{ route('rfid.toggle-bypass', $card) }}" onsubmit="return confirm('Revoke bypass on card {{ $card->card_uid }}? It will require RFID + fingerprint + PIN again.')">
+                                            @csrf
+                                            @method('PATCH')
+                                            <button type="submit" class="p-2 rounded-xl bg-amber-500/15 border border-amber-500/40 text-amber-300 hover:text-white hover:border-amber-400 text-xs transition" title="Revoke 3-Factor Bypass">
+                                                <i class="fa-solid fa-bolt"></i>
+                                            </button>
+                                        </form>
+                                    @elseif($card->status === 'active' && $card->user)
+                                        <form method="POST" action="{{ route('rfid.toggle-bypass', $card) }}" onsubmit="return confirm('Allow card {{ $card->card_uid }} ({{ $card->user->full_name }}) to unlock the door with an RFID tap ALONE, skipping fingerprint + PIN?')">
+                                            @csrf
+                                            @method('PATCH')
+                                            <button type="submit" class="p-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-amber-300 hover:border-amber-500/40 text-xs transition" title="Grant 3-Factor Bypass (RFID only unlock)">
+                                                <i class="fa-solid fa-bolt"></i>
+                                            </button>
+                                        </form>
+                                    @endif
 
                                     @if($card->status !== 'lost')
                                         <form method="POST" action="{{ route('rfid.mark-lost', $card) }}" onsubmit="return confirm('Flag this RFID card as LOST to permanently revoke access?')">

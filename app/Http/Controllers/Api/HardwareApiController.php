@@ -116,6 +116,21 @@ class HardwareApiController extends Controller
                     $denialReason = 'user_inactive';
                 }
             }
+        } elseif ($authMethod === 'rfid_bypass') {
+            // Admin-designated bypass card (RFID Cards page): a tap alone unlocks, no
+            // fingerprint or PIN. Only an active card flagged bypass_mfa, assigned to an
+            // active user, qualifies - any other card is denied, so the device can't use
+            // this path to skip the factors for an ordinary card.
+            $rfid = $cardUid ? RfidCard::with('user')->where('card_uid', $cardUid)->where('status', 'active')->first() : null;
+            $user = $rfid?->user;
+
+            if (!$user) {
+                $denialReason = 'rfid_not_recognized';
+            } elseif (!$rfid->bypass_mfa) {
+                $denialReason = 'bypass_not_authorized';
+            } elseif ($user->status !== 'active') {
+                $denialReason = 'user_inactive';
+            }
         } elseif ($authMethod === 'local_reject') {
             // The ESP32 already rejected this on-device (nothing it could send us to verify)
             // - record it and let the camera capture it.
@@ -180,7 +195,9 @@ class HardwareApiController extends Controller
                 'opened_at' => now(),
                 'closed_at' => null,
                 'locked_at' => null,
-                'remarks'   => "ESP32 API: Verified {$authMethod} access for {$user->full_name}",
+                'remarks'   => $authMethod === 'rfid_bypass'
+                    ? "ESP32 API: BYPASS card access for {$user->full_name} (RFID only - fingerprint + PIN skipped by admin authorization)"
+                    : "ESP32 API: Verified {$authMethod} access for {$user->full_name}",
             ]);
 
             return response()->json([
@@ -238,6 +255,8 @@ class HardwareApiController extends Controller
             'fingerprint_id' => 'nullable|integer',
             'occurred_at'    => 'nullable|integer',
             'denial_reason'  => 'nullable|string|in:' . implode(',', AccessLog::OFFLINE_DENIAL_REASONS),
+            // How an offline grant was decided: the full combo (default) or a bypass card
+            'auth_method'    => 'nullable|string|in:multi_factor,rfid_bypass',
         ]);
 
         $user = !empty($validated['user_id']) ? User::find($validated['user_id']) : null;
@@ -276,9 +295,11 @@ class HardwareApiController extends Controller
             ]);
         }
 
+        $isBypass = ($validated['auth_method'] ?? null) === 'rfid_bypass';
+
         $log = AccessLog::create([
             'user_id'               => $user->id,
-            'authentication_method' => 'multi_factor_offline',
+            'authentication_method' => $isBypass ? 'rfid_bypass_offline' : 'multi_factor_offline',
             'access_type'           => 'entry',
             'captured_image'        => null,
             'door_status'           => 'unlocked',
@@ -292,7 +313,7 @@ class HardwareApiController extends Controller
             'opened_at' => $occurredAt,
             'closed_at' => null,
             'locked_at' => null,
-            'remarks'   => "ESP32 API: Backfilled OFFLINE multi_factor access for {$user->full_name} " .
+            'remarks'   => "ESP32 API: Backfilled OFFLINE " . ($isBypass ? 'BYPASS card' : 'multi_factor') . " access for {$user->full_name} " .
                             "(granted on-device from cached credentials while server was unreachable; no photo captured)",
         ]);
 
@@ -504,10 +525,21 @@ class HardwareApiController extends Controller
         // enrollment, whose commit then failed on the still-existing row.
         $activeFingerprintIds = Fingerprint::pluck('fingerprint_id')->all();
 
+        // Bypass cards (RFID tap alone unlocks) - the lock checks a tapped card against
+        // this list to decide whether to skip fingerprint + PIN, online and offline.
+        // Same bar as processAccess()'s rfid_bypass: active card, active owner.
+        $bypassCards = RfidCard::where('bypass_mfa', true)
+            ->where('status', 'active')
+            ->whereHas('user', fn ($q) => $q->where('status', 'active'))
+            ->get(['card_uid', 'user_id'])
+            ->map(fn ($card) => ['card_uid' => $card->card_uid, 'user_id' => $card->user_id])
+            ->values();
+
         return response()->json([
             'status'                 => 'success',
             'synced_at'              => now()->toIso8601String(),
             'active_fingerprint_ids' => $activeFingerprintIds,
+            'bypass_cards'           => $bypassCards,
             'data'                   => $entries,
         ]);
     }
