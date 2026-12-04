@@ -1,0 +1,100 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use App\Models\RfidCard;
+use App\Models\Setting;
+use App\Models\User;
+use Illuminate\Http\Request;
+
+/**
+ * RFID Bypass registration. A registered user's RFID card unlocks the door on a tap
+ * alone, skipping fingerprint + PIN. The normal 3-factor check is unchanged for every
+ * other card. The admin-set limit (settings.bypass_user_limit) caps how many users can
+ * hold bypass at once.
+ */
+class RfidBypassController extends Controller
+{
+    public function index()
+    {
+        $settings = Setting::getSettings();
+
+        $bypassCards = RfidCard::with('user')
+            ->where('bypass_mfa', true)
+            ->orderByDesc('updated_at')
+            ->get();
+
+        // Users who can be registered: active, with an active card that isn't bypass yet
+        $eligibleUsers = User::where('status', 'active')
+            ->whereHas('activeRfidCard', fn ($q) => $q->where('bypass_mfa', false))
+            ->with('activeRfidCard')
+            ->orderBy('first_name')
+            ->get();
+
+        return view('bypass.index', [
+            'bypassCards'   => $bypassCards,
+            'eligibleUsers' => $eligibleUsers,
+            'limit'         => (int) $settings->bypass_user_limit,
+            'used'          => self::usedSlots(),
+        ]);
+    }
+
+    public function store(Request $request)
+    {
+        $validated = $request->validate([
+            'user_id' => 'required|exists:users,id',
+        ]);
+
+        $user = User::with('activeRfidCard')->findOrFail($validated['user_id']);
+        $card = $user->activeRfidCard;
+
+        if ($user->status !== 'active' || !$card) {
+            return back()->with('error', "{$user->full_name} needs an active account and an active RFID card before bypass can be registered.");
+        }
+        if ($card->bypass_mfa) {
+            return back()->with('warning', "{$user->full_name} is already registered for RFID bypass.");
+        }
+
+        $limit = (int) Setting::getSettings()->bypass_user_limit;
+        if (self::usedSlots() >= $limit) {
+            return back()->with('error', "Bypass limit reached ({$limit} " . ($limit === 1 ? 'user' : 'users') . "). Revoke a user or raise the limit first.");
+        }
+
+        $card->update(['bypass_mfa' => true]);
+        UserController::notifyDevicesToSync();
+
+        return back()->with('warning', "{$user->full_name} (card {$card->card_uid}) can now unlock the door with RFID alone - fingerprint + PIN skipped.");
+    }
+
+    public function destroy(RfidCard $card)
+    {
+        $card->update(['bypass_mfa' => false]);
+        UserController::notifyDevicesToSync();
+
+        $name = $card->user?->full_name ?? $card->card_uid;
+
+        return back()->with('success', "Bypass revoked: {$name} requires RFID + fingerprint + PIN again.");
+    }
+
+    public function updateLimit(Request $request)
+    {
+        $validated = $request->validate([
+            'bypass_user_limit' => 'required|integer|min:0|max:100',
+        ]);
+
+        $used = self::usedSlots();
+        if ($validated['bypass_user_limit'] < $used) {
+            return back()->with('error', "{$used} users are registered for bypass - revoke some before lowering the limit to {$validated['bypass_user_limit']}.");
+        }
+
+        Setting::getSettings()->update(['bypass_user_limit' => $validated['bypass_user_limit']]);
+
+        return back()->with('success', "Bypass user limit set to {$validated['bypass_user_limit']}.");
+    }
+
+    /** Users currently holding bypass (one per user - a user has one active card). */
+    private static function usedSlots(): int
+    {
+        return RfidCard::where('bypass_mfa', true)->distinct('user_id')->count('user_id');
+    }
+}

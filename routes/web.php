@@ -5,6 +5,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\UserController;
 use App\Http\Controllers\RfidController;
+use App\Http\Controllers\RfidBypassController;
 use App\Http\Controllers\FingerprintController;
 use App\Http\Controllers\PinController;
 use App\Http\Controllers\CameraMonitoringController;
@@ -84,8 +85,13 @@ Route::middleware(['auth', 'admin'])->group(function () {
     Route::post('/rfid/{card}/assign', [RfidController::class, 'assign'])->name('rfid.assign');
     Route::patch('/rfid/{card}/toggle-status', [RfidController::class, 'toggleStatus'])->name('rfid.toggle-status');
     Route::patch('/rfid/{card}/mark-lost', [RfidController::class, 'markLost'])->name('rfid.mark-lost');
-    Route::patch('/rfid/{card}/toggle-bypass', [RfidController::class, 'toggleBypass'])->name('rfid.toggle-bypass');
     Route::delete('/rfid/{card}', [RfidController::class, 'destroy'])->name('rfid.destroy');
+
+    // RFID Bypass (cards that unlock on a tap alone, skipping fingerprint + PIN)
+    Route::get('/rfid-bypass', [RfidBypassController::class, 'index'])->name('bypass.index');
+    Route::post('/rfid-bypass', [RfidBypassController::class, 'store'])->name('bypass.store');
+    Route::post('/rfid-bypass/limit', [RfidBypassController::class, 'updateLimit'])->name('bypass.limit');
+    Route::delete('/rfid-bypass/{card}', [RfidBypassController::class, 'destroy'])->name('bypass.destroy');
 
     // Fingerprint Management
     Route::get('/fingerprints', [FingerprintController::class, 'index'])->name('fingerprints.index');

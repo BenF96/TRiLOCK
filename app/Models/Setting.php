@@ -15,6 +15,7 @@ class Setting extends Model
         'camera_enabled',
         'capture_entry',
         'buzzer_enabled',
+        'bypass_user_limit',
         'lab_name',
     ];
 
@@ -23,6 +24,7 @@ class Setting extends Model
         'camera_enabled' => 'boolean',
         'capture_entry' => 'boolean',
         'buzzer_enabled' => 'boolean',
+        'bypass_user_limit' => 'integer',
     ];
 
     public static function getSettings(): self
@@ -43,6 +45,7 @@ class Setting extends Model
             'camera_enabled'       => true,
             'capture_entry'        => true,
             'buzzer_enabled'       => true,
+            'bypass_user_limit'    => 3,
             'lab_name'             => 'Access Control Zone',
         ]);
 

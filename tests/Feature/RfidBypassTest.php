@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\AccessLog;
 use App\Models\RfidCard;
+use App\Models\Setting;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -43,7 +44,9 @@ class RfidBypassTest extends TestCase
 
     public function test_admin_can_grant_bypass_and_card_then_unlocks_alone()
     {
-        $this->actingAs($this->admin)->patch(route('rfid.toggle-bypass', $this->card))->assertRedirect();
+        $this->actingAs($this->admin)->get(route('bypass.index'))->assertOk()->assertSee('RFID Bypass Access');
+
+        $this->actingAs($this->admin)->post(route('bypass.store'), ['user_id' => $this->card->user_id])->assertRedirect();
         $this->assertTrue($this->card->fresh()->bypass_mfa);
 
         $this->tapBypass($this->card->card_uid)->assertOk()->assertJson(['status' => 'granted']);
@@ -60,18 +63,39 @@ class RfidBypassTest extends TestCase
     {
         $this->card->update(['bypass_mfa' => true]);
 
-        $this->actingAs($this->admin)->patch(route('rfid.toggle-bypass', $this->card));
+        $this->actingAs($this->admin)->delete(route('bypass.destroy', $this->card));
         $this->assertFalse($this->card->fresh()->bypass_mfa);
 
         $this->tapBypass($this->card->card_uid)->assertStatus(403);
     }
 
-    public function test_unassigned_card_cannot_be_made_a_bypass_card()
+    public function test_user_without_active_card_cannot_be_registered()
     {
-        $card = RfidCard::create(['card_uid' => 'DE AD BE EF', 'status' => 'active']);
+        $user = User::factory()->create(['status' => 'active']);
 
-        $this->actingAs($this->admin)->patch(route('rfid.toggle-bypass', $card))->assertSessionHas('error');
-        $this->assertFalse($card->fresh()->bypass_mfa);
+        $this->actingAs($this->admin)->post(route('bypass.store'), ['user_id' => $user->id])->assertSessionHas('error');
+        $this->assertSame(0, RfidCard::where('bypass_mfa', true)->count());
+    }
+
+    public function test_registration_is_blocked_at_the_admin_set_limit()
+    {
+        $this->actingAs($this->admin)->post(route('bypass.limit'), ['bypass_user_limit' => 0])->assertSessionHas('success');
+        $this->assertSame(0, Setting::getSettings()->bypass_user_limit);
+
+        $this->actingAs($this->admin)->post(route('bypass.store'), ['user_id' => $this->card->user_id])->assertSessionHas('error');
+        $this->assertFalse($this->card->fresh()->bypass_mfa);
+
+        $this->actingAs($this->admin)->post(route('bypass.limit'), ['bypass_user_limit' => 1]);
+        $this->actingAs($this->admin)->post(route('bypass.store'), ['user_id' => $this->card->user_id]);
+        $this->assertTrue($this->card->fresh()->bypass_mfa);
+    }
+
+    public function test_limit_cannot_be_lowered_below_registered_users()
+    {
+        $this->card->update(['bypass_mfa' => true]);
+
+        $this->actingAs($this->admin)->post(route('bypass.limit'), ['bypass_user_limit' => 0])->assertSessionHas('error');
+        $this->assertSame(3, Setting::getSettings()->bypass_user_limit);
     }
 
     public function test_disabled_or_lost_bypass_card_is_denied()

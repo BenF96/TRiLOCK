@@ -6,8 +6,9 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 /**
- * Admin-designated "bypass" RFID cards: a card flagged bypass_mfa unlocks the door on a
- * tap alone, skipping the fingerprint + PIN factors. Off by default for every card.
+ * Admin-designated "bypass" RFID cards (RFID Bypass page): a card flagged bypass_mfa
+ * unlocks the door on a tap alone, skipping the fingerprint + PIN factors. Off by default
+ * for every card. settings.bypass_user_limit caps how many users can hold one at once.
  */
 return new class extends Migration
 {
@@ -16,6 +17,12 @@ return new class extends Migration
         if (!Schema::hasColumn('rfid_cards', 'bypass_mfa')) {
             Schema::table('rfid_cards', function (Blueprint $table) {
                 $table->boolean('bypass_mfa')->default(false)->after('status');
+            });
+        }
+
+        if (!Schema::hasColumn('settings', 'bypass_user_limit')) {
+            Schema::table('settings', function (Blueprint $table) {
+                $table->unsignedInteger('bypass_user_limit')->default(3);
             });
         }
 
@@ -37,6 +44,12 @@ return new class extends Migration
         if (Schema::hasColumn('rfid_cards', 'bypass_mfa')) {
             Schema::table('rfid_cards', function (Blueprint $table) {
                 $table->dropColumn('bypass_mfa');
+            });
+        }
+
+        if (Schema::hasColumn('settings', 'bypass_user_limit')) {
+            Schema::table('settings', function (Blueprint $table) {
+                $table->dropColumn('bypass_user_limit');
             });
         }
     }

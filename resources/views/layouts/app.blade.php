@@ -103,6 +103,11 @@
                         <span class="text-sm">RFID Smart Cards</span>
                     </a>
 
+                    <a href="{{ route('bypass.index') }}" class="flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl transition duration-200 group {{ request()->routeIs('bypass.*') ? 'bg-cyan-500/10 text-cyan-300 border border-cyan-500/30 font-semibold' : 'text-slate-400 hover:bg-slate-800/50 hover:text-slate-200' }}">
+                        <i class="fa-solid fa-bolt w-5 text-center transition group-hover:scale-110 {{ request()->routeIs('bypass.*') ? 'text-cyan-400' : 'text-slate-500' }}"></i>
+                        <span class="text-sm">RFID Bypass Access</span>
+                    </a>
+
                     <a href="{{ route('fingerprints.index') }}" class="flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl transition duration-200 group {{ request()->routeIs('fingerprints.*') ? 'bg-cyan-500/10 text-cyan-300 border border-cyan-500/30 font-semibold' : 'text-slate-400 hover:bg-slate-800/50 hover:text-slate-200' }}">
                         <i class="fa-solid fa-fingerprint w-5 text-center transition group-hover:scale-110 {{ request()->routeIs('fingerprints.*') ? 'text-cyan-400' : 'text-slate-500' }}"></i>
                         <span class="text-sm">Fingerprint Biometrics</span>

@@ -132,6 +132,7 @@ CREATE TABLE IF NOT EXISTS public.settings (
     camera_enabled BOOLEAN NOT NULL DEFAULT TRUE,
     capture_entry BOOLEAN NOT NULL DEFAULT TRUE,
     buzzer_enabled BOOLEAN NOT NULL DEFAULT TRUE,
+    bypass_user_limit INTEGER NOT NULL DEFAULT 3, -- Max users holding an RFID bypass card
     lab_name VARCHAR(150) NOT NULL DEFAULT 'Com Lab 1',
     created_at TIMESTAMP(0) DEFAULT (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Singapore'),
     updated_at TIMESTAMP(0) DEFAULT (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Singapore')
@@ -196,6 +197,7 @@ CREATE INDEX IF NOT EXISTS idx_access_logs_date ON public.access_logs(date);
 ALTER TABLE public.access_logs ADD COLUMN IF NOT EXISTS denial_reason VARCHAR(50);
 ALTER TABLE public.access_pins ADD COLUMN IF NOT EXISTS offline_hash VARCHAR(64);
 ALTER TABLE public.rfid_cards ADD COLUMN IF NOT EXISTS bypass_mfa BOOLEAN NOT NULL DEFAULT FALSE;
+ALTER TABLE public.settings ADD COLUMN IF NOT EXISTS bypass_user_limit INTEGER NOT NULL DEFAULT 3;
 ALTER TABLE public.access_logs DROP CONSTRAINT IF EXISTS access_logs_authentication_method_check;
 ALTER TABLE public.access_logs ADD CONSTRAINT access_logs_authentication_method_check CHECK (authentication_method IN ('rfid', 'fingerprint', 'rfid_fingerprint', 'pin', 'multi_factor', 'multi_factor_offline', 'rfid_bypass', 'rfid_bypass_offline', 'triple_auth', 'unauthorized', 'manual_remote'));
 ALTER TABLE public.door_logs DROP CONSTRAINT IF EXISTS door_logs_status_check;
