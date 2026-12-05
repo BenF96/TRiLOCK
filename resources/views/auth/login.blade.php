@@ -38,6 +38,13 @@
             <p class="text-xs text-slate-400">Computer Laboratory Smart Access & Monitoring</p>
         </div>
 
+        @if(session('status'))
+            <div class="mb-6 p-4 rounded-2xl bg-emerald-950/70 border border-emerald-500/40 text-emerald-200 text-xs flex gap-2">
+                <i class="fa-solid fa-circle-check mt-0.5 text-emerald-400"></i>
+                <span>{{ session('status') }}</span>
+            </div>
+        @endif
+
         @if($errors->any())
             <div class="mb-6 p-4 rounded-2xl bg-rose-950/80 border border-rose-500/40 text-rose-300 text-sm backdrop-blur-md">
                 <div class="font-bold mb-1 flex items-center gap-2 text-rose-400 text-xs uppercase tracking-wider">
@@ -85,6 +92,7 @@
                     <input type="checkbox" name="remember" class="rounded bg-[#070b16] border-slate-800 text-cyan-500 focus:ring-cyan-500/30">
                     <span class="text-slate-300">Remember Session</span>
                 </label>
+                <a href="{{ route('password.request') }}" class="text-cyan-400 hover:text-cyan-300 transition">Forgot password?</a>
             </div>
 
             <button type="submit" class="w-full py-3.5 px-4 bg-linear-to-r from-cyan-500 via-teal-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-bold text-sm rounded-xl shadow-lg shadow-cyan-500/25 transition duration-200 transform active:scale-98 flex items-center justify-center gap-2 cursor-pointer">
