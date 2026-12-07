@@ -221,11 +221,27 @@ class EnrollmentController extends Controller
 
     public function startFingerprint(Request $request)
     {
+        $request->validate([
+            'session_token' => 'required|string|max:64',
+            'finger'        => 'nullable|integer|min:1|max:' . \App\Models\Fingerprint::PER_USER,
+        ]);
+
+        try {
+            $this->service->startFingerprintEnrollment($request->session_token, (int) ($request->finger ?? 1));
+            return response()->json(['status' => 'ok', 'message' => 'Fingerprint enrollment mode activated.']);
+        } catch (\Throwable $e) {
+            return response()->json(['status' => 'error', 'message' => $e->getMessage()], 500);
+        }
+    }
+
+    // Admin skipped fingerprints: forget any finger already scanned in this session
+    public function resetFingerprint(Request $request)
+    {
         $request->validate(['session_token' => 'required|string|max:64']);
 
         try {
-            $this->service->startFingerprintEnrollment($request->session_token);
-            return response()->json(['status' => 'ok', 'message' => 'Fingerprint enrollment mode activated.']);
+            $this->service->resetFingerprints($request->session_token);
+            return response()->json(['status' => 'ok', 'message' => 'Fingerprints cleared.']);
         } catch (\Throwable $e) {
             return response()->json(['status' => 'error', 'message' => $e->getMessage()], 500);
         }
@@ -274,6 +290,7 @@ class EnrollmentController extends Controller
                         $this->sseSend('success', json_encode([
                             'message'        => 'Fingerprint Enrolled Successfully!',
                             'fingerprint_id' => $result['fingerprint_id'],
+                            'finger'         => $result['finger'] ?? 1,
                         ]));
                     } else {
                         $this->sseSend('step_error', $result['message'] ?? 'Fingerprint enrollment failed.');
@@ -406,7 +423,7 @@ class EnrollmentController extends Controller
                     'role'                => $user->role,
                     'email'               => $user->email,
                     'rfid_uid'            => $user->activeRfidCard?->card_uid,
-                    'fingerprint_id'      => $user->activeFingerprint?->fingerprint_id,
+                    'fingerprint_ids'     => $user->activeFingerprints->pluck('fingerprint_id')->all(),
                 ],
             ]);
         } catch (\Throwable $e) {

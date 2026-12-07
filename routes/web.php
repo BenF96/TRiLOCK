@@ -81,6 +81,7 @@ Route::middleware(['auth', 'admin'])->group(function () {
     Route::post('/enroll/pin', [EnrollmentController::class, 'savePin'])->name('enroll.pin');
     Route::post('/enroll/fingerprint/start', [EnrollmentController::class, 'startFingerprint'])->name('enroll.fingerprint.start');
     Route::get('/enroll/fingerprint/status', [EnrollmentController::class, 'fingerprintStatus'])->name('enroll.fingerprint.status');
+    Route::post('/enroll/fingerprint/reset', [EnrollmentController::class, 'resetFingerprint'])->name('enroll.fingerprint.reset');
     Route::post('/enroll/rfid/start', [EnrollmentController::class, 'startRfid'])->name('enroll.rfid.start');
     Route::get('/enroll/rfid/status', [EnrollmentController::class, 'rfidStatus'])->name('enroll.rfid.status');
     Route::post('/enroll/commit', [EnrollmentController::class, 'commit'])->name('enroll.commit');

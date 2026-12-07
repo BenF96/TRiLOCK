@@ -500,19 +500,23 @@ class HardwareApiController extends Controller
      * still verify a full RFID+fingerprint+PIN combo when the server is unreachable.
      * Only users with all three credentials active are included — offline mode still
      * requires all three factors, so a partial record could never match anyway.
+     * Each entry lists all of the user's active fingerprint slots in fingerprint_ids (two
+     * fingers per user - either one matches); fingerprint_id is the first of them, kept for
+     * firmware that predates two-finger enrollment.
      * Also returns active_fingerprint_ids (every fingerprint ID registered in the DB,
      * regardless of status) so the ESP32 can purge templates that were deleted.
      */
     public function offlineSync()
     {
         $entries = User::where('status', 'active')
-            ->with(['activeRfidCard', 'activeFingerprint', 'activePin'])
+            ->with(['activeRfidCard', 'activeFingerprints', 'activePin'])
             ->get()
-            ->filter(fn ($user) => $user->activeRfidCard && $user->activeFingerprint && $user->activePin?->offline_hash)
+            ->filter(fn ($user) => $user->activeRfidCard && $user->activeFingerprints->isNotEmpty() && $user->activePin?->offline_hash)
             ->map(fn ($user) => [
                 'user_id'          => $user->id,
                 'card_uid'         => $user->activeRfidCard->card_uid,
-                'fingerprint_id'   => $user->activeFingerprint->fingerprint_id,
+                'fingerprint_id'   => $user->activeFingerprints->first()->fingerprint_id,
+                'fingerprint_ids'  => $user->activeFingerprints->pluck('fingerprint_id')->values()->all(),
                 'pin_offline_hash' => $user->activePin->offline_hash,
             ])
             ->values();

@@ -314,7 +314,7 @@
     <div x-show="currentStep===2" x-transition class="wiz-card p-7 space-y-5">
         <div class="flex items-center gap-2.5">
             <span class="w-8 h-8 rounded-lg bg-cyan-500/15 flex items-center justify-center"><i class="fa-solid fa-fingerprint text-cyan-400 text-sm"></i></span>
-            <div><p class="font-bold text-white text-sm">Hardware Fingerprint Enrollment</p><p class="text-xs text-slate-500">The user scans finger twice on the AS608 / R503 sensor connected to ESP32.</p></div>
+            <div><p class="font-bold text-white text-sm">Hardware Fingerprint Enrollment</p><p class="text-xs text-slate-500">The user enrolls two different fingers on the AS608 / R503 sensor connected to ESP32 — either one unlocks the door.</p></div>
         </div>
 
         <div class="hw-panel space-y-4">
@@ -326,12 +326,16 @@
 
             <p class="text-sm font-semibold"
                :class="{'scanning':'text-cyan-300','done':'text-emerald-400','error':'text-red-400','idle':'text-slate-500'}[fp.state]"
-               x-text="{'idle':'Click Start, then scan finger on ESP32 sensor','scanning':'Scanning finger on ESP32...','done':'Fingerprint Enrolled Successfully!','error':'Enrollment Failed — Retry'}[fp.state]"></p>
+               x-text="{'idle':fp.ids.length?'Finger 1 enrolled — now scan a DIFFERENT finger':'Click Start, then scan finger 1 on ESP32 sensor','scanning':'Scanning finger '+fpFinger()+' of '+FP_PER_USER+' on ESP32...','done':'Both Fingerprints Enrolled Successfully!','error':'Finger '+fpFinger()+' Failed — Retry'}[fp.state]"></p>
 
-            <div x-show="fp.state==='done'" x-transition
-                 class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/25">
-                <i class="fa-solid fa-check text-emerald-400 text-xs"></i>
-                <span class="text-xs font-mono font-bold text-emerald-300">Fingerprint ID: #<span x-text="fp.id"></span></span>
+            <div class="flex flex-wrap justify-center gap-2">
+                <template x-for="(id,i) in fp.ids" :key="id">
+                    <div x-transition
+                         class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/25">
+                        <i class="fa-solid fa-check text-emerald-400 text-xs"></i>
+                        <span class="text-xs font-mono font-bold text-emerald-300">Finger <span x-text="i+1"></span>: Slot #<span x-text="id"></span></span>
+                    </div>
+                </template>
             </div>
 
             <button id="btn_fp_live" x-show="fp.state!=='done'"
@@ -341,7 +345,7 @@
                 <i x-show="fp.state==='scanning'" class="fa-solid fa-circle-notch fa-spin"></i>
                 <i x-show="fp.state==='error'" class="fa-solid fa-rotate-right"></i>
                 <i x-show="fp.state==='idle'" class="fa-solid fa-play"></i>
-                <span x-text="fp.state==='scanning'?'Enrolling on Hardware...':fp.state==='error'?'Retry':'Start Fingerprint Enrollment'"></span>
+                <span x-text="fp.state==='scanning'?'Enrolling Finger '+fpFinger()+' on Hardware...':fp.state==='error'?'Retry Finger '+fpFinger():'Start Finger '+fpFinger()+' of '+FP_PER_USER"></span>
             </button>
         </div>
 
@@ -364,7 +368,7 @@
             </button>
             <button id="btn2_skip" @click="skipFp()" :disabled="fp.state==='scanning'" class="btn-outline">Skip Fingerprint</button>
             <button id="btn2_next" @click="currentStep=3"
-                    :disabled="fp.state==='scanning'||(!fp.id&&fp.state!=='skipped'&&fp.state!=='done')"
+                    :disabled="fp.state==='scanning'||(fp.state!=='skipped'&&fp.state!=='done')"
                     class="btn-primary bg-linear-to-r from-cyan-600 to-cyan-500 hover:from-cyan-500 hover:to-cyan-400 text-white">
                 Next — RFID <i class="fa-solid fa-arrow-right"></i>
             </button>
@@ -462,9 +466,9 @@
                     <span x-show="pinState!=='done'" class="text-xs text-slate-600">Skipped</span>
                 </div>
                 <div>
-                    <p class="review-label">Fingerprint ID</p>
-                    <span x-show="fp.id" class="text-sm font-mono font-bold text-cyan-300" x-text="'#'+fp.id"></span>
-                    <span x-show="!fp.id" class="text-xs text-slate-600">Skipped</span>
+                    <p class="review-label">Fingerprint IDs</p>
+                    <span x-show="fp.state==='done'" class="text-sm font-mono font-bold text-cyan-300" x-text="fp.ids.map(id=>'#'+id).join(', ')"></span>
+                    <span x-show="fp.state!=='done'" class="text-xs text-slate-600">Skipped</span>
                 </div>
                 <div>
                     <p class="review-label">RFID UID</p>
@@ -475,11 +479,11 @@
         </div>
 
         {{-- The door requires all three factors together, so ANY skipped one blocks access --}}
-        <div x-show="pinState!=='done'||!fp.id||!rfid.uid"
+        <div x-show="pinState!=='done'||fp.state!=='done'||!rfid.uid"
              class="flex items-center gap-2 p-3 rounded-xl bg-amber-900/20 border border-amber-700/30 text-xs text-amber-300">
             <i class="fa-solid fa-triangle-exclamation text-amber-400 shrink-0"></i>
             <span>
-                <span x-text="[pinState!=='done'?'PIN':null, !fp.id?'Fingerprint':null, !rfid.uid?'RFID card':null].filter(Boolean).join(', ')"></span>
+                <span x-text="[pinState!=='done'?'PIN':null, fp.state!=='done'?'Fingerprint':null, !rfid.uid?'RFID card':null].filter(Boolean).join(', ')"></span>
                 not enrolled — the door requires PIN + fingerprint + RFID together, so this user can't unlock it until the missing credential(s) are assigned.
             </span>
         </div>
@@ -525,8 +529,8 @@
                 <div class="flex items-center gap-2 text-xs">
                     <i class="fa-solid fa-fingerprint text-cyan-400 w-4 text-center"></i>
                     <span class="text-slate-500">FP:</span>
-                    <span class="font-mono font-semibold" :class="enrolled.fingerprint_id?'text-cyan-300':'text-slate-700'"
-                          x-text="enrolled.fingerprint_id?'#'+enrolled.fingerprint_id:'None'"></span>
+                    <span class="font-mono font-semibold" :class="enrolled.fingerprint_ids?.length?'text-cyan-300':'text-slate-700'"
+                          x-text="enrolled.fingerprint_ids?.length?enrolled.fingerprint_ids.map(id=>'#'+id).join(', '):'None'"></span>
                 </div>
                 <div class="flex items-center gap-2 text-xs">
                     <i class="fa-solid fa-credit-card text-violet-400 w-4 text-center"></i>
@@ -589,7 +593,10 @@ function enrollWizard() {
         pinSse: null,
 
         // Fingerprint state
-        fp: { state:'idle', id:null },  // state: idle | scanning | done | error | skipped
+        // Two fingers per user (Fingerprint::PER_USER), scanned one after the other.
+        // ids holds the sensor slots enrolled so far; state is 'done' once both are in.
+        FP_PER_USER: {{ \App\Models\Fingerprint::PER_USER }},
+        fp: { state:'idle', ids:[] },  // state: idle | scanning | done | error | skipped
         fpLog: [],
         fpSse: null,
 
@@ -750,16 +757,24 @@ function enrollWizard() {
         },
 
         // ── Step 2 — Hardware Fingerprint ──────────────────────────────────
+        // Which finger (1-based) the next scan enrolls
+        fpFinger() {
+            return Math.min(this.fp.ids.length + 1, this.FP_PER_USER);
+        },
+
         async startFingerprintLive() {
-            this.fp = { state:'scanning', id:null };
-            this.fpLog = [];
-            this.addLog('fpLog', 'Activating ESP32 Fingerprint sensor...', 'info');
+            if (this.fp.state === 'skipped' || this.fp.state === 'done') this.fp.ids = [];
+            const finger = this.fpFinger();
+            this.fp.state = 'scanning';
+            if (finger === 1) this.fpLog = [];
+            this.addLog('fpLog', `Activating ESP32 Fingerprint sensor (finger ${finger} of ${this.FP_PER_USER})...`, 'info');
+            if (finger > 1) this.addLog('fpLog', 'Use a DIFFERENT finger than the first one.', 'warn');
 
             if (this.fpSse) { this.fpSse.close(); this.fpSse = null; }
 
             let r;
             try {
-                r = await this.ajax('{{ route("enroll.fingerprint.start") }}', { session_token:this.token });
+                r = await this.ajax('{{ route("enroll.fingerprint.start") }}', { session_token:this.token, finger });
             } catch(e) {
                 this.fp.state = 'error';
                 this.addLog('fpLog', 'Network error: '+e.message, 'err');
@@ -780,8 +795,10 @@ function enrollWizard() {
             });
             this.fpSse.addEventListener('success', e => {
                 const d = JSON.parse(e.data);
-                this.fp = { state:'done', id:d.fingerprint_id };
-                this.addLog('fpLog', d.message, 'ok');
+                if (!this.fp.ids.includes(d.fingerprint_id)) this.fp.ids.push(d.fingerprint_id);
+                this.fp.state = this.fp.ids.length >= this.FP_PER_USER ? 'done' : 'idle';
+                this.addLog('fpLog', `Finger ${this.fp.ids.length} of ${this.FP_PER_USER}: ${d.message} (slot #${d.fingerprint_id})`, 'ok');
+                if (this.fp.state === 'idle') this.addLog('fpLog', 'Now click "Start Finger 2" and scan a different finger.', 'info');
                 this.fpSse.close(); this.fpSse = null;
             });
             this.fpSse.addEventListener('step_error', e => {
@@ -800,7 +817,9 @@ function enrollWizard() {
 
         skipFp() {
             if (this.fpSse) { this.fpSse.close(); this.fpSse = null; }
-            this.fp = { state:'skipped', id:null };
+            this.fp = { state:'skipped', ids:[] };
+            // Forget any finger already scanned so commit doesn't store a lone one
+            this.ajax('{{ route("enroll.fingerprint.reset") }}', { session_token:this.token }).catch(() => {});
             this.currentStep = 3;
         },
 
@@ -892,7 +911,7 @@ function enrollWizard() {
                 f:{ employee_student_id:'',first_name:'',middle_name:'',last_name:'',email:'',password:'password',role:'student',status:'active',photo:null },
                 err:{}, showPwd:false,
                 pinState:'idle', pinLog:[], pinSse:null,
-                fp:{state:'idle',id:null}, fpLog:[], fpSse:null,
+                fp:{state:'idle',ids:[]}, fpLog:[], fpSse:null,
                 rfid:{state:'idle',uid:null}, rfidLog:[], rfidSse:null,
                 enrolled:{},
             });

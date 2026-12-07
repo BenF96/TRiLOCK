@@ -188,7 +188,100 @@ class EnrollmentAndUnlockAuditTest extends TestCase
         $result = Cache::get(Esp32EnrollmentClient::fingerprintCacheKey($token));
         $this->assertSame('error', $result['status']);
         $this->assertStringContainsString("slot #{$existing->fingerprint_id}", $result['message']);
-        $this->assertNull($this->service->getSession($token)['fingerprint_id']);
+        $this->assertSame([], $this->service->getSession($token)['fingerprint_ids']);
+    }
+
+    // -------------------------------------------------------------------------
+    // Two fingers per user
+    // -------------------------------------------------------------------------
+
+    private function sessionWithUser(string $id): array
+    {
+        $token = $this->service->startSession($this->admin()->id);
+        $user  = $this->service->saveUserInfo($token, [
+            'employee_student_id' => $id,
+            'first_name' => 'Two', 'last_name' => 'Fingers',
+            'email' => strtolower($id).'@trilock.lab', 'role' => 'student', 'status' => 'active',
+        ], null);
+        return [$token, $user];
+    }
+
+    public function test_both_fingers_are_saved_on_commit()
+    {
+        [$token, $user] = $this->sessionWithUser('FP-2');
+
+        $this->service->startFingerprintEnrollment($token, 1);
+        $this->service->receiveFingerprintResult($token, 40);
+        $this->service->startFingerprintEnrollment($token, 2);
+        $this->service->receiveFingerprintResult($token, 41);
+        $this->service->commit($token);
+
+        $this->assertSame([40, 41], $user->fresh()->activeFingerprints->pluck('fingerprint_id')->all());
+    }
+
+    public function test_commit_refuses_a_single_finger()
+    {
+        [$token] = $this->sessionWithUser('FP-1');
+        $this->service->receiveFingerprintResult($token, 40);
+
+        $this->expectExceptionMessage('Only 1 of 2 fingers');
+        $this->service->commit($token);
+    }
+
+    public function test_third_finger_is_rejected_so_the_lock_drops_its_template()
+    {
+        [$token] = $this->sessionWithUser('FP-3');
+        $this->service->receiveFingerprintResult($token, 40);
+        $this->service->receiveFingerprintResult($token, 41);
+
+        $this->postJson('/api/esp32/enroll/fingerprint/result', [
+            'session_token' => $token, 'status' => 'success', 'fingerprint_id' => 42,
+        ])->assertStatus(500);
+
+        $this->assertSame([40, 41], $this->service->getSession($token)['fingerprint_ids']);
+    }
+
+    public function test_second_finger_needs_the_first_and_restarting_clears_both()
+    {
+        [$token] = $this->sessionWithUser('FP-R');
+
+        try {
+            $this->service->startFingerprintEnrollment($token, 2);
+            $this->fail('Finger 2 started before finger 1');
+        } catch (\RuntimeException $e) {
+            $this->assertStringContainsString('first finger', $e->getMessage());
+        }
+
+        $this->service->receiveFingerprintResult($token, 40);
+        $this->service->receiveFingerprintResult($token, 41);
+        $this->service->startFingerprintEnrollment($token, 1);
+        $this->assertSame([], $this->service->getSession($token)['fingerprint_ids']);
+
+        $this->service->receiveFingerprintResult($token, 43);
+        $this->service->resetFingerprints($token);
+        $this->assertSame([], $this->service->getSession($token)['fingerprint_ids']);
+    }
+
+    public function test_either_finger_unlocks_online_and_both_are_in_the_offline_cache()
+    {
+        $card = RfidCard::where('status', 'active')->first();
+        Fingerprint::create([
+            'user_id' => $card->user_id, 'fingerprint_id' => 50,
+            'status' => 'active', 'registered_at' => now(),
+        ]);
+        $ids = Fingerprint::where('user_id', $card->user_id)->orderBy('fingerprint_id')->pluck('fingerprint_id')->all();
+        $this->assertCount(2, $ids);
+
+        foreach ($ids as $fpId) {
+            $this->postJson('/api/access', [
+                'auth_method' => 'multi_factor', 'access_type' => 'entry',
+                'card_uid' => $card->card_uid, 'fingerprint_id' => $fpId, 'pin_code' => '1234',
+            ])->assertStatus(200)->assertJson(['status' => 'granted']);
+        }
+
+        $entry = collect($this->getJson('/api/offline-sync')->json('data'))->firstWhere('user_id', $card->user_id);
+        $this->assertSame($ids, $entry['fingerprint_ids']);
+        $this->assertSame($ids[0], $entry['fingerprint_id']);
     }
 
     // -------------------------------------------------------------------------

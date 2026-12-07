@@ -69,7 +69,7 @@ class EnrollmentService
             'admin_id'          => $adminId,
             'device_id'         => $deviceId,
             'user_id'           => null,
-            'fingerprint_id'    => null,
+            'fingerprint_ids'   => [], // one sensor slot per finger, Fingerprint::PER_USER of them
             'rfid_uid'          => null,
             'pin_hash'          => null,
             'photo_path'        => null,
@@ -256,12 +256,31 @@ class EnrollmentService
     // Step: Fingerprint (via ESP32)
     // -------------------------------------------------------------------------
 
-    public function startFingerprintEnrollment(string $token): void
+    /**
+     * Scan one finger. $finger is 1 or 2: each user enrolls Fingerprint::PER_USER fingers,
+     * one sensor command per finger. Starting finger 1 discards anything scanned earlier
+     * in this session (a restart of the step); finger 2 needs finger 1 done first.
+     */
+    public function startFingerprintEnrollment(string $token, int $finger = 1): void
     {
         $session = $this->getSession($token);
         if (!$session) {
             throw new \RuntimeException('Invalid or expired enrollment session.');
         }
+
+        if ($finger < 1 || $finger > Fingerprint::PER_USER) {
+            throw new \RuntimeException('Invalid finger number.');
+        }
+
+        $ids = self::sessionFingerprintIds($session);
+        if ($finger === 1) {
+            // Templates already stored for a discarded scan are never committed; the lock's
+            // orphan sweep removes them from the sensor once its grace window ends.
+            $ids = [];
+        } elseif (count($ids) !== $finger - 1) {
+            throw new \RuntimeException('Enroll the first finger before the second.');
+        }
+        $this->updateSession($token, ['fingerprint_ids' => $ids]);
 
         // Clear any previous attempt results for this step
         Cache::forget(Esp32EnrollmentClient::fingerprintCacheKey($token));
@@ -269,7 +288,32 @@ class EnrollmentService
         $this->esp32->requestFingerprintEnrollment($token);
 
         $this->log($token, $session['admin_id'], $session['user_id'],
-            'fingerprint', 'started', [], 'Fingerprint enrollment command sent to ESP32');
+            'fingerprint', 'started', ['finger' => $finger],
+            "Fingerprint enrollment command sent to ESP32 (finger {$finger} of " . Fingerprint::PER_USER . ')');
+    }
+
+    /**
+     * Drop every finger scanned in this session (admin chose to skip fingerprints).
+     */
+    public function resetFingerprints(string $token): void
+    {
+        if (!$this->getSession($token)) {
+            throw new \RuntimeException('Invalid or expired enrollment session.');
+        }
+        Cache::forget(Esp32EnrollmentClient::fingerprintCacheKey($token));
+        $this->updateSession($token, ['fingerprint_ids' => []]);
+    }
+
+    /**
+     * Fingerprint slots scanned in a session. Sessions started before two-finger
+     * enrollment carry a single 'fingerprint_id' instead.
+     */
+    private static function sessionFingerprintIds(array $session): array
+    {
+        if (isset($session['fingerprint_ids'])) {
+            return array_values(array_map('intval', $session['fingerprint_ids']));
+        }
+        return !empty($session['fingerprint_id']) ? [(int) $session['fingerprint_id']] : [];
     }
 
     /**
@@ -294,19 +338,38 @@ class EnrollmentService
             throw new \RuntimeException($message);
         }
 
+        $session = $this->getSession($token);
+        if (!$session) {
+            throw new \RuntimeException('Invalid or expired enrollment session.');
+        }
+
+        $ids = self::sessionFingerprintIds($session);
+        if (!in_array($fingerprintId, $ids, true)) {
+            if (count($ids) >= Fingerprint::PER_USER) {
+                // Rejecting makes the lock delete the template it just stored.
+                $message = 'Both fingers are already enrolled for this user.';
+                Cache::put(Esp32EnrollmentClient::fingerprintCacheKey($token), [
+                    'status'  => 'error',
+                    'message' => $message,
+                ], 300);
+                throw new \RuntimeException($message);
+            }
+            $ids[] = $fingerprintId;
+        }
+
         // Store in cache — SSE stream will pick this up
         Cache::put(Esp32EnrollmentClient::fingerprintCacheKey($token), [
             'status'         => 'success',
             'fingerprint_id' => $fingerprintId,
+            'finger'         => count($ids),
             'received_at'    => now()->toDateTimeString(),
         ], 300);
 
-        $this->updateSession($token, ['fingerprint_id' => $fingerprintId]);
+        $this->updateSession($token, ['fingerprint_ids' => $ids]);
 
-        $session = $this->getSession($token);
         $this->log($token, $session['admin_id'] ?? null, $session['user_id'] ?? null,
-            'fingerprint', 'completed', ['fingerprint_id' => $fingerprintId],
-            "Fingerprint ID {$fingerprintId} received from ESP32");
+            'fingerprint', 'completed', ['fingerprint_id' => $fingerprintId, 'finger' => count($ids)],
+            "Fingerprint ID {$fingerprintId} received from ESP32 (finger " . count($ids) . ' of ' . Fingerprint::PER_USER . ')');
     }
 
     // -------------------------------------------------------------------------
@@ -377,17 +440,23 @@ class EnrollmentService
 
         $user = User::findOrFail($session['user_id']);
 
-        DB::transaction(function () use ($session, $user, $token) {
-            // Fingerprint
-            if ($session['fingerprint_id']) {
+        $fingerprintIds = self::sessionFingerprintIds($session);
+        if ($fingerprintIds && count($fingerprintIds) < Fingerprint::PER_USER) {
+            throw new \RuntimeException('Only ' . count($fingerprintIds) . ' of ' . Fingerprint::PER_USER
+                . ' fingers were enrolled. Scan the second finger, or skip fingerprints.');
+        }
+
+        DB::transaction(function () use ($session, $user, $token, $fingerprintIds) {
+            // Fingerprints (both fingers)
+            foreach ($fingerprintIds as $fingerprintId) {
                 // Guard against race-condition duplicates
-                if (Fingerprint::where('fingerprint_id', $session['fingerprint_id'])->exists()) {
-                    throw new \RuntimeException("Fingerprint ID {$session['fingerprint_id']} was registered by another user during enrollment.");
+                if (Fingerprint::where('fingerprint_id', $fingerprintId)->exists()) {
+                    throw new \RuntimeException("Fingerprint ID {$fingerprintId} was registered by another user during enrollment.");
                 }
 
                 Fingerprint::create([
                     'user_id'        => $user->id,
-                    'fingerprint_id' => $session['fingerprint_id'],
+                    'fingerprint_id' => $fingerprintId,
                     'status'         => 'active',
                     'registered_at'  => now(),
                 ]);
@@ -419,7 +488,7 @@ class EnrollmentService
             }
 
             $this->log($token, $session['admin_id'], $user->id, 'commit', 'completed', [
-                'fingerprint_id' => $session['fingerprint_id'],
+                'fingerprint_ids' => $fingerprintIds,
                 'rfid_uid'       => $session['rfid_uid'],
                 'has_pin'        => !empty($session['pin_hash']),
             ], "Enrollment committed successfully for {$user->full_name}");
@@ -438,7 +507,7 @@ class EnrollmentService
         // 5-minute periodic sync.
         \App\Http\Controllers\UserController::notifyDevicesToSync();
 
-        return $user->fresh(['activeRfidCard', 'activeFingerprint']);
+        return $user->fresh(['activeRfidCard', 'activeFingerprints']);
     }
 
     // -------------------------------------------------------------------------

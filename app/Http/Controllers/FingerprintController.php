@@ -23,7 +23,8 @@ class FingerprintController extends Controller
         }
 
         $fingerprints = $query->orderBy('fingerprint_id', 'asc')->paginate(10);
-        $usersWithoutFingerprint = User::whereDoesntHave('activeFingerprint')->get();
+        // Users who still have a free finger (each user gets Fingerprint::PER_USER)
+        $usersWithoutFingerprint = User::has('fingerprints', '<', Fingerprint::PER_USER)->get();
 
         return view('fingerprints.index', compact('fingerprints', 'usersWithoutFingerprint'));
     }
@@ -35,6 +36,10 @@ class FingerprintController extends Controller
             'fingerprint_id' => 'required|integer|min:1|max:127|unique:fingerprints,fingerprint_id',
             'status' => 'nullable|in:active,disabled',
         ]);
+
+        if (Fingerprint::where('user_id', $validated['user_id'])->count() >= Fingerprint::PER_USER) {
+            return back()->withErrors(['user_id' => 'This user already has ' . Fingerprint::PER_USER . ' fingerprints enrolled.'])->withInput();
+        }
 
         Fingerprint::create([
             'user_id' => $validated['user_id'],

@@ -113,9 +113,9 @@
                                 @endif
                             </td>
                             <td class="py-3.5 px-3 font-mono text-xs">
-                                @if($user->activeFingerprint)
+                                @if($user->activeFingerprints->isNotEmpty())
                                     <span class="px-2.5 py-1 rounded-lg bg-purple-500/15 text-purple-300 border border-purple-500/30 font-bold">
-                                        <i class="fa-solid fa-fingerprint text-[10px] mr-1"></i> Slot #{{ $user->activeFingerprint->fingerprint_id }}
+                                        <i class="fa-solid fa-fingerprint text-[10px] mr-1"></i> Slot {{ $user->activeFingerprints->map(fn ($fp) => '#' . $fp->fingerprint_id)->join(', ') }}
                                     </span>
                                 @else
                                     <span class="text-slate-600 italic">None</span>

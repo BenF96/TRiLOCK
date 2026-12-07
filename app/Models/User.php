@@ -98,6 +98,15 @@ class User extends Authenticatable
         return $this->hasOne(Fingerprint::class)->where('status', 'active');
     }
 
+    /**
+     * Every user enrolls two fingers (Fingerprint::PER_USER), each in its own sensor
+     * slot - either one unlocks as that user's fingerprint factor.
+     */
+    public function activeFingerprints()
+    {
+        return $this->hasMany(Fingerprint::class)->where('status', 'active')->orderBy('fingerprint_id');
+    }
+
     public function accessPins()
     {
         return $this->hasMany(AccessPin::class);

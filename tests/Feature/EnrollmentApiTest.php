@@ -131,7 +131,7 @@ class EnrollmentApiTest extends TestCase
             ]);
 
         $session = $service->getSession($token);
-        $this->assertEquals(12, $session['fingerprint_id']);
+        $this->assertEquals([12], $session['fingerprint_ids']);
     }
 
     /**

@@ -16,7 +16,7 @@ class UserController extends Controller
 {
     public function index(Request $request)
     {
-        $query = User::with(['activeRfidCard', 'activeFingerprint']);
+        $query = User::with(['activeRfidCard', 'activeFingerprints']);
 
         if ($request->filled('search')) {
             $search = $request->search;
@@ -110,7 +110,7 @@ class UserController extends Controller
 
     public function edit(User $user)
     {
-        $user->load(['activeRfidCard', 'activeFingerprint']);
+        $user->load(['activeRfidCard', 'activeFingerprints']);
         return view('users.edit', compact('user'));
     }
 

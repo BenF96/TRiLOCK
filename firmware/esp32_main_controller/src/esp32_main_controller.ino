@@ -307,9 +307,13 @@ bool          mfaSessionActive      = false;
 // completes every remaining step of the enrollment wizard and commits - which can easily
 // take longer than the 5-minute periodic sync, otherwise wiping the slot before it's
 // ever recorded as active.
+// Each user enrolls two fingers (two slots, one command each), so several slots can be
+// pending at once - finger 1's must stay protected while finger 2 is scanned, plus room
+// for retries. The oldest entry is reused once all are taken.
 #define FINGERPRINT_ENROLL_GRACE_MS 900000 // 15 minutes to finish the rest of the wizard
-int           pendingEnrollFingerId = 0;
-unsigned long pendingEnrollFingerMs = 0;
+#define PENDING_ENROLL_SLOTS        4
+struct PendingEnrollFinger { int id; unsigned long ms; };
+PendingEnrollFinger pendingEnrollFingers[PENDING_ENROLL_SLOTS] = {};
 
 // Short LED blink to confirm each keypress (non-blocking)
 #define KEY_BLINK_MS 80
@@ -1383,6 +1387,30 @@ void enrollPinOnKeypad(String sessionToken) {
       : "Timeout: digits were typed but # was never pressed with a 4-8 digit PIN.");
 }
 
+// Grace-window bookkeeping for freshly-enrolled slots (see pendingEnrollFingers)
+void addPendingEnrollFinger(int id) {
+  int pick = 0;
+  for (int i = 0; i < PENDING_ENROLL_SLOTS; i++) {
+    if (pendingEnrollFingers[i].id == 0 || pendingEnrollFingers[i].id == id) { pick = i; break; }
+    if (pendingEnrollFingers[i].ms < pendingEnrollFingers[pick].ms) pick = i; // oldest
+  }
+  pendingEnrollFingers[pick] = { id, millis() };
+}
+
+void clearPendingEnrollFinger(int id) {
+  for (int i = 0; i < PENDING_ENROLL_SLOTS; i++) {
+    if (pendingEnrollFingers[i].id == id) pendingEnrollFingers[i].id = 0;
+  }
+}
+
+bool inPendingEnrollGrace(int id) {
+  for (int i = 0; i < PENDING_ENROLL_SLOTS; i++) {
+    if (pendingEnrollFingers[i].id == id &&
+        millis() - pendingEnrollFingers[i].ms < FINGERPRINT_ENROLL_GRACE_MS) return true;
+  }
+  return false;
+}
+
 // 2. HARDWARE FINGERPRINT ENROLLMENT (AS608 / R503)
 void enrollFingerprintOnSensor(String sessionToken) {
   EnrollmentModeScope enrolling;
@@ -1487,8 +1515,7 @@ void enrollFingerprintOnSensor(String sessionToken) {
     buzzerPlayNow(SND_GRANTED, NOTE_COUNT(SND_GRANTED));
     // Exempt this slot from the orphan-sensor-scan purge until the DB commit (end of the
     // enrollment wizard) has had a chance to make it show up as active - see declaration.
-    pendingEnrollFingerId = id;
-    pendingEnrollFingerMs = millis();
+    addPendingEnrollFinger(id);
     int code = sendEnrollmentResult("fingerprint", sessionToken, "success", "", id);
     if (code != 200) {
       // Server didn't accept it (slot conflict, expired session) or never heard about it
@@ -1496,7 +1523,7 @@ void enrollFingerprintOnSensor(String sessionToken) {
       // template sitting on the sensor. The wizard retries with a fresh scan.
       Serial.printf("Fingerprint result not accepted (HTTP %d) - removing template from slot #%d.\n", code, id);
       deleteFingerprintFromSensor(id);
-      pendingEnrollFingerId = 0;
+      clearPendingEnrollFinger(id);
     }
   } else {
     sendEnrollmentResult("fingerprint", sessionToken, "failed", "", 0, "Failed to store fingerprint model.");
@@ -1998,15 +2025,17 @@ std::vector<int> readCachedFingerprintIds(const char* path, bool* parsedOk) {
     }
   }
 
+  auto addId = [&ids](int fp) {
+    if (fp <= 0) return;
+    for (int existing : ids) if (existing == fp) return;
+    ids.push_back(fp);
+  };
+
   JsonArray entries = doc["data"].as<JsonArray>();
   for (JsonObject entry : entries) {
-    int fp = entry["fingerprint_id"] | 0;
-    if (fp > 0) {
-      bool found = false;
-      for (int existing : ids) {
-        if (existing == fp) { found = true; break; }
-      }
-      if (!found) ids.push_back(fp);
+    addId(entry["fingerprint_id"] | 0);
+    if (entry["fingerprint_ids"].is<JsonArray>()) {
+      for (int fp : entry["fingerprint_ids"].as<JsonArray>()) addId(fp);
     }
   }
   return ids;
@@ -2018,11 +2047,7 @@ void purgeRevokedFingerprints(const std::vector<int>& oldIds, const std::vector<
   // Once a pending enrollment's slot shows up as active, its grace exemption is no
   // longer needed - clear it so a genuine future revocation of that same slot isn't
   // permanently protected.
-  if (pendingEnrollFingerId > 0) {
-    for (int n : activeServerIds) {
-      if (n == pendingEnrollFingerId) { pendingEnrollFingerId = 0; break; }
-    }
-  }
+  for (int n : activeServerIds) clearPendingEnrollFinger(n);
 
   // 1. Check all previously cached IDs against the active server list
   for (int id : oldIds) {
@@ -2045,8 +2070,7 @@ void purgeRevokedFingerprints(const std::vector<int>& oldIds, const std::vector<
     // Skip a just-enrolled slot still inside its grace window - the DB commit for it
     // (end of the multi-step enrollment wizard) may not have landed yet, and this sweep
     // can't otherwise tell "never-synced-yet" apart from "genuinely revoked."
-    bool inEnrollGrace = (slot == pendingEnrollFingerId) &&
-                         (millis() - pendingEnrollFingerMs < FINGERPRINT_ENROLL_GRACE_MS);
+    bool inEnrollGrace = inPendingEnrollGrace(slot);
     if (!isActive && !inEnrollGrace) {
       if (finger.loadModel(slot) == FINGERPRINT_OK) {
         Serial.printf("Found orphan/deleted fingerprint slot #%d on sensor - purging...\n", slot);
@@ -2095,7 +2119,8 @@ int findBypassUserId(const String& cardUid) {
 
 // Checks a collected RFID+fingerprint+PIN combo against the cached offline credential
 // list. All three must be present and match the same synced entry - never a partial
-// (single-factor) match, matching the server's online multi_factor rule.
+// (single-factor) match, matching the server's online multi_factor rule. Each user has
+// two enrolled fingers ("fingerprint_ids"); either one satisfies the fingerprint factor.
 bool attemptOfflineUnlock(String cardUid, int fingerprintId, String pinCode, int &matchedUserId) {
   matchedUserId = 0;
   if (cardUid.length() == 0 || fingerprintId <= 0 || pinCode.length() == 0) return false;
@@ -2121,11 +2146,18 @@ bool attemptOfflineUnlock(String cardUid, int fingerprintId, String pinCode, int
   JsonArray entries = doc["data"].as<JsonArray>();
   for (JsonObject entry : entries) {
     const char* eCardUid  = entry["card_uid"] | "";
-    int         eFinger   = entry["fingerprint_id"] | 0;
     const char* ePinHash  = entry["pin_offline_hash"] | "";
 
+    // Older caches (synced before two-finger enrollment) carry only "fingerprint_id"
+    bool fingerMatches = (fingerprintId == (entry["fingerprint_id"] | 0));
+    if (!fingerMatches && entry["fingerprint_ids"].is<JsonArray>()) {
+      for (int eFinger : entry["fingerprint_ids"].as<JsonArray>()) {
+        if (eFinger == fingerprintId) { fingerMatches = true; break; }
+      }
+    }
+
     if (cardUid.equalsIgnoreCase(eCardUid) &&
-        fingerprintId == eFinger &&
+        fingerMatches &&
         pinHashHex.equalsIgnoreCase(ePinHash)) {
       matchedUserId = entry["user_id"] | 0;
       return true;
