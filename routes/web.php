@@ -16,6 +16,8 @@ use App\Http\Controllers\SettingController;
 use App\Http\Controllers\EnrollmentController;
 use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\PasswordResetController;
+use App\Http\Controllers\Faculty\FacultyDashboardController;
+use App\Http\Controllers\Faculty\FacultyRegistrationController;
 
 // Auth Routes
 Route::get('/', function () {
@@ -33,6 +35,19 @@ Route::post('/forgot-password', [PasswordResetController::class, 'sendResetLink'
 Route::get('/reset-password/{token}', [PasswordResetController::class, 'showResetForm'])->name('password.reset');
 Route::post('/reset-password', [PasswordResetController::class, 'reset'])
     ->middleware('throttle:5,1')->name('password.update');
+
+// Faculty self-registration (new accounts start inactive until an admin approves them)
+Route::get('/register', [FacultyRegistrationController::class, 'show'])->name('faculty.register');
+Route::post('/register', [FacultyRegistrationController::class, 'store'])
+    ->middleware('throttle:5,1')->name('faculty.register.store');
+
+// Faculty Dashboard — view door status and unlock the door manually
+Route::middleware(['auth', 'faculty'])->prefix('faculty')->name('faculty.')->group(function () {
+    Route::get('/dashboard', [FacultyDashboardController::class, 'index'])->name('dashboard');
+    Route::get('/status', [FacultyDashboardController::class, 'status'])->name('status');
+    Route::post('/unlock', [FacultyDashboardController::class, 'unlock'])
+        ->middleware('throttle:10,1')->name('unlock');
+});
 
 // Local Quick Auth for Automated Documentation
 if (app()->environment('local')) {

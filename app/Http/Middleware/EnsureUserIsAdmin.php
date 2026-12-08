@@ -19,6 +19,20 @@ class EnsureUserIsAdmin
     {
         $user = $request->user();
 
+        // An active faculty member is signed in legitimately - keep their session and send
+        // them to their own dashboard instead of logging them out.
+        if ($user && $user->role === 'faculty' && $user->status === 'active') {
+            if ($request->expectsJson() || $request->is('enroll/*') || $request->is('api/*')) {
+                return response()->json([
+                    'status'  => 'error',
+                    'message' => 'Unauthorized. This area is restricted to Administrators.',
+                ], 403);
+            }
+
+            return redirect()->route('faculty.dashboard')
+                ->with('error', 'That page is restricted to Administrators.');
+        }
+
         if (!$user || $user->role !== 'admin' || $user->status !== 'active') {
             if ($user) {
                 Auth::logout();

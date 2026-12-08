@@ -105,4 +105,76 @@ class PasswordResetTest extends TestCase
 
         $this->assertTrue(Hash::check('brand-new-pass', $this->admin->fresh()->password));
     }
+
+    // ---- Faculty ----------------------------------------------------------------------
+
+    private function faculty(string $status): User
+    {
+        return User::factory()->create(['role' => 'faculty', 'status' => $status]);
+    }
+
+    public function test_active_faculty_receives_reset_link()
+    {
+        Notification::fake();
+        $faculty = $this->faculty('active');
+
+        $this->post('/forgot-password', ['email' => $faculty->email])
+            ->assertSessionHas('status')
+            ->assertSessionHasNoErrors();
+
+        Notification::assertSentTo($faculty, ResetPassword::class);
+    }
+
+    public function test_faculty_awaiting_approval_gets_generic_reply_but_no_mail()
+    {
+        Notification::fake();
+        $pending = $this->faculty('inactive');
+
+        $this->post('/forgot-password', ['email' => $pending->email])
+            ->assertSessionHas('status')
+            ->assertSessionHasNoErrors();
+
+        Notification::assertNothingSent();
+    }
+
+    public function test_faculty_can_reset_password_and_lands_on_faculty_dashboard()
+    {
+        $faculty = $this->faculty('active');
+        $token = Password::createToken($faculty);
+
+        $this->post('/reset-password', [
+            'token' => $token,
+            'email' => $faculty->email,
+            'password' => 'faculty-new-pass',
+            'password_confirmation' => 'faculty-new-pass',
+        ])->assertRedirect(route('login'))->assertSessionHas('status');
+
+        $this->assertTrue(Hash::check('faculty-new-pass', $faculty->fresh()->password));
+
+        $this->post('/login', ['email' => $faculty->email, 'password' => 'faculty-new-pass'])
+            ->assertRedirect(route('faculty.dashboard'));
+    }
+
+    public function test_pending_faculty_cannot_redeem_a_reset_token()
+    {
+        $pending = $this->faculty('inactive');
+        $old = $pending->password;
+        $token = Password::createToken($pending);
+
+        $this->post('/reset-password', [
+            'token' => $token,
+            'email' => $pending->email,
+            'password' => 'sneaky-new-pass',
+            'password_confirmation' => 'sneaky-new-pass',
+        ])->assertSessionHasErrors('email');
+
+        $this->assertSame($old, $pending->fresh()->password);
+    }
+
+    public function test_signed_in_faculty_visiting_forgot_password_goes_to_their_dashboard()
+    {
+        $this->actingAs($this->faculty('active'))
+            ->get('/forgot-password')
+            ->assertRedirect(route('faculty.dashboard'));
+    }
 }

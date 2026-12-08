@@ -14,7 +14,7 @@ class AuthController extends Controller
     public function showLogin()
     {
         if (Auth::check()) {
-            return redirect()->route('dashboard');
+            return redirect()->route(self::homeRouteFor(Auth::user()));
         }
         return view('auth.login');
     }
@@ -44,20 +44,29 @@ class AuthController extends Controller
                 $request->session()->invalidate();
                 $request->session()->regenerateToken();
                 return back()->withErrors([
-                    'email' => 'Access Denied: Your account is set to inactive.',
+                    'email' => $user->role === 'faculty'
+                        ? 'Access Denied: Your account is inactive or still awaiting administrator approval.'
+                        : 'Access Denied: Your account is set to inactive.',
                 ])->onlyInput('email');
             }
 
-            if ($user->role !== 'admin') {
+            if (!in_array($user->role, ['admin', 'faculty'], true)) {
                 Auth::logout();
                 $request->session()->invalidate();
                 $request->session()->regenerateToken();
                 return back()->withErrors([
-                    'email' => 'Access Denied: Web dashboard access is restricted to Administrators only. Regular users (Students/Faculty) use physical RFID/Fingerprint credentials at the door.',
+                    'email' => 'Access Denied: Web access is restricted to Administrators and Faculty. Students and staff use their RFID/Fingerprint credentials at the door.',
                 ])->onlyInput('email');
             }
 
             $request->session()->regenerate();
+
+            // Faculty never go to an admin URL they may have been bounced from (intended()).
+            if ($user->role === 'faculty') {
+                return redirect()->route('faculty.dashboard')
+                    ->with('success', 'Welcome back, ' . $user->name . '!');
+            }
+
             return redirect()->intended(route('dashboard'))
                 ->with('success', 'Welcome back, ' . $user->name . '!');
         }
@@ -67,6 +76,14 @@ class AuthController extends Controller
         return back()->withErrors([
             'email' => 'The provided credentials do not match our records.',
         ])->onlyInput('email');
+    }
+
+    /**
+     * Where a signed-in user belongs: admins get the console, faculty their dashboard.
+     */
+    public static function homeRouteFor(User $user): string
+    {
+        return $user->role === 'faculty' ? 'faculty.dashboard' : 'dashboard';
     }
 
     public function logout(Request $request)

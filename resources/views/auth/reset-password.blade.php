@@ -11,7 +11,7 @@
         <input type="hidden" name="token" value="{{ $token }}">
 
         <div>
-            <label for="email" class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">Administrator Email</label>
+            <label for="email" class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">Account Email</label>
             <input type="email" name="email" id="email" value="{{ old('email', $email) }}" required
                    class="w-full px-4 py-3 bg-[#070b16]/90 border border-slate-800 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition">
         </div>

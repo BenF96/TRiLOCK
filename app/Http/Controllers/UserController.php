@@ -38,7 +38,10 @@ class UserController extends Controller
 
         $users = $query->orderBy('created_at', 'desc')->paginate(10);
 
-        return view('users.index', compact('users'));
+        // Faculty registrations from /register arrive inactive - surface them for approval
+        $inactiveFacultyCount = User::where('role', 'faculty')->where('status', 'inactive')->count();
+
+        return view('users.index', compact('users', 'inactiveFacultyCount'));
     }
 
     public function create()

@@ -33,7 +33,7 @@
             
             <div class="flex items-center justify-center gap-2 mb-1">
                 <h1 class="text-2xl font-extrabold text-white tracking-tight">TRI<span class="text-cyan-400">LOCK</span></h1>
-                <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase tracking-wider bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">Admin Console</span>
+                <span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase tracking-wider bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">Admin &amp; Faculty</span>
             </div>
             <p class="text-xs text-slate-400">Computer Laboratory Smart Access & Monitoring</p>
         </div>
@@ -62,12 +62,12 @@
             @csrf
             
             <div>
-                <label for="email" class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">Administrator Email</label>
+                <label for="email" class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">Email Address</label>
                 <div class="relative group">
                     <span class="absolute inset-y-0 left-0 flex items-center pl-4 text-slate-500 group-focus-within:text-cyan-400 transition">
                         <i class="fa-regular fa-envelope text-sm"></i>
                     </span>
-                    <input type="email" name="email" id="email" value="{{ old('email') }}" placeholder="admin@domain.com" required autofocus
+                    <input type="email" name="email" id="email" value="{{ old('email') }}" placeholder="you@domain.com" required autofocus
                            class="w-full pl-11 pr-4 py-3 bg-[#070b16]/90 border border-slate-800 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition">
                 </div>
             </div>
@@ -96,10 +96,15 @@
             </div>
 
             <button type="submit" class="w-full py-3.5 px-4 bg-linear-to-r from-cyan-500 via-teal-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-bold text-sm rounded-xl shadow-lg shadow-cyan-500/25 transition duration-200 transform active:scale-98 flex items-center justify-center gap-2 cursor-pointer">
-                <span>Sign In to Command Center</span>
+                <span>Sign In</span>
                 <i class="fa-solid fa-arrow-right text-xs"></i>
             </button>
         </form>
+
+        <p class="mt-6 text-center text-xs text-slate-400">
+            Faculty member without an account?
+            <a href="{{ route('faculty.register') }}" class="text-cyan-400 hover:text-cyan-300 font-semibold transition">Register here</a>
+        </p>
 
         <div class="mt-8 pt-6 border-t border-slate-800/80 text-center flex items-center justify-between text-xs text-slate-500 font-mono">
             <span>Hardware API: Active</span>

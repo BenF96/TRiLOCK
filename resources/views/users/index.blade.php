@@ -5,6 +5,18 @@
 @section('content')
 <div class="space-y-6">
 
+    @if($inactiveFacultyCount > 0)
+        <!-- Faculty self-registrations land here as inactive until an admin activates them -->
+        <div class="p-4 rounded-2xl bg-amber-950/50 border border-amber-500/40 text-amber-200 text-sm flex flex-wrap items-center justify-between gap-3">
+            <span class="flex items-center gap-2">
+                <i class="fa-solid fa-user-clock text-amber-400"></i>
+                {{ $inactiveFacultyCount }} inactive faculty {{ \Illuminate\Support\Str::plural('account', $inactiveFacultyCount) }}, including new registrations awaiting approval.
+                Activate an account to let that faculty member sign in and unlock the door.
+            </span>
+            <a href="{{ route('users.index', ['role' => 'faculty', 'status' => 'inactive']) }}" class="text-xs font-bold text-amber-300 hover:text-amber-200 underline">Review</a>
+        </div>
+    @endif
+
     <!-- Top Action Bar & Filters -->
     <div class="flex flex-col md:flex-row items-center justify-between gap-4 p-6 sm:p-7 rounded-3xl glass-card border border-slate-800/80 shadow-2xl">
         <form method="GET" action="{{ route('users.index') }}" class="flex flex-wrap items-center gap-3 w-full md:w-auto flex-1">

@@ -3,19 +3,19 @@
 @section('title', 'Forgot Password')
 @section('icon', 'fa-key')
 @section('heading', 'Forgot your password?')
-@section('subheading', 'Enter your administrator email and we\'ll send you a link to reset it.')
+@section('subheading', 'Enter your administrator or faculty email and we\'ll send you a link to reset it.')
 
 @section('content')
     <form method="POST" action="{{ route('password.email') }}" class="space-y-5">
         @csrf
 
         <div>
-            <label for="email" class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">Administrator Email</label>
+            <label for="email" class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">Account Email</label>
             <div class="relative group">
                 <span class="absolute inset-y-0 left-0 flex items-center pl-4 text-slate-500 group-focus-within:text-cyan-400 transition">
                     <i class="fa-regular fa-envelope text-sm"></i>
                 </span>
-                <input type="email" name="email" id="email" value="{{ old('email') }}" placeholder="admin@domain.com" required autofocus
+                <input type="email" name="email" id="email" value="{{ old('email') }}" placeholder="you@domain.com" required autofocus
                        class="w-full pl-11 pr-4 py-3 bg-[#070b16]/90 border border-slate-800 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition">
             </div>
         </div>

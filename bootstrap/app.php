@@ -15,6 +15,7 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->alias([
             'admin'       => \App\Http\Middleware\EnsureUserIsAdmin::class,
+            'faculty'     => \App\Http\Middleware\EnsureUserIsFaculty::class,
             'device.auth' => \App\Http\Middleware\ValidateDeviceToken::class,
         ]);
 

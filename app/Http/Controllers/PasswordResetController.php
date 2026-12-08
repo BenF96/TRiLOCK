@@ -12,21 +12,24 @@ use Illuminate\Support\Str;
 use Illuminate\Validation\Rules\Password as PasswordRule;
 
 /**
- * Forgot-password flow for the admin console. Only active admins can sign in,
- * so only active admins get reset links; everyone else gets the same generic
- * reply so the form can't be used to discover which emails are registered.
+ * Forgot-password flow for the web accounts: admins (console) and faculty (faculty
+ * dashboard). Only active admins and faculty can sign in, so only they get reset
+ * links - a faculty registration still awaiting approval gets nothing. Everyone else
+ * gets the same generic reply so the form can't be used to discover which emails are
+ * registered.
  */
 class PasswordResetController extends Controller
 {
     /** Extra conditions the broker adds when it looks up the user. */
-    private const ELIGIBLE = ['role' => 'admin', 'status' => 'active'];
+    // An array value becomes whereIn() in the user provider.
+    private const ELIGIBLE = ['role' => ['admin', 'faculty'], 'status' => 'active'];
 
-    private const GENERIC_SENT = 'If that email belongs to an active administrator, a password reset link has been sent to it.';
+    private const GENERIC_SENT = 'If that email belongs to an active administrator or faculty account, a password reset link has been sent to it.';
 
     public function showRequestForm()
     {
         if (Auth::check()) {
-            return redirect()->route('dashboard');
+            return redirect()->route(AuthController::homeRouteFor(Auth::user()));
         }
 
         return view('auth.forgot-password');
