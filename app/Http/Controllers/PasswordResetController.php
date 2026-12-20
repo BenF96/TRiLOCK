@@ -3,20 +3,25 @@
 namespace App\Http\Controllers;
 
 use App\Models\User;
+use App\Notifications\PasswordChangedNotification;
 use Illuminate\Auth\Events\PasswordReset;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
+use Illuminate\Support\Timebox;
 use Illuminate\Validation\Rules\Password as PasswordRule;
+use Throwable;
 
 /**
  * Forgot-password flow for the web accounts: admins (console) and faculty (faculty
  * dashboard). Only active admins and faculty can sign in, so only they get reset
  * links - a faculty registration still awaiting approval gets nothing. Everyone else
  * gets the same generic reply so the form can't be used to discover which emails are
- * registered.
+ * registered - that includes "already sent one recently" (which only happens for real
+ * accounts), mail-server failures (which only happen when there is mail to send), and the
+ * time taken to send (padded to a fixed minimum).
  */
 class PasswordResetController extends Controller
 {
@@ -39,15 +44,16 @@ class PasswordResetController extends Controller
     {
         $request->validate(['email' => ['required', 'email']]);
 
-        $status = Password::sendResetLink($request->only('email') + self::ELIGIBLE);
+        // Sent, throttled, no eligible user or mail failure: answer identically, and no
+        // sooner than the configured minimum, so the reply leaks nothing about the email.
+        app(Timebox::class)->call(function () use ($request) {
+            try {
+                Password::sendResetLink($request->only('email') + self::ELIGIBLE);
+            } catch (Throwable $e) {
+                report($e);
+            }
+        }, config('auth.passwords.users.min_response_ms', 0) * 1000);
 
-        if ($status === Password::RESET_THROTTLED) {
-            return back()->withErrors([
-                'email' => 'A reset link was requested recently. Please wait a minute before trying again.',
-            ])->onlyInput('email');
-        }
-
-        // Sent, or no eligible user: answer identically either way.
         return back()->with('status', self::GENERIC_SENT);
     }
 
@@ -67,20 +73,27 @@ class PasswordResetController extends Controller
             'password' => ['required', 'confirmed', PasswordRule::min(8)],
         ]);
 
+        $resetUser = null;
+
         $status = Password::reset(
             $request->only('email', 'password', 'password_confirmation', 'token') + self::ELIGIBLE,
-            function (User $user, string $password) {
+            function (User $user, string $password) use (&$resetUser) {
                 $user->forceFill([
                     'password' => Hash::make($password),
                     // Kill any "remember me" cookie an attacker may hold.
                     'remember_token' => Str::random(60),
                 ])->save();
 
+                // Other sessions still holding the old password hash are logged out by
+                // the AuthenticateSession middleware (see bootstrap/app.php).
                 event(new PasswordReset($user));
+                $resetUser = $user;
             }
         );
 
         if ($status === Password::PASSWORD_RESET) {
+            $this->notifyPasswordChanged($resetUser, $request);
+
             return redirect()->route('login')
                 ->with('status', 'Your password has been reset. You can sign in with your new password.');
         }
@@ -88,5 +101,18 @@ class PasswordResetController extends Controller
         return back()->withErrors([
             'email' => 'This password reset link is invalid or has expired. Please request a new one.',
         ])->onlyInput('email');
+    }
+
+    /** Tell the owner about the reset; a mail failure must not undo or hide the reset. */
+    private function notifyPasswordChanged(User $user, Request $request): void
+    {
+        try {
+            $user->notify(new PasswordChangedNotification(
+                $request->ip() ?? 'unknown',
+                now()->format('M j, Y g:i A T'),
+            ));
+        } catch (Throwable $e) {
+            report($e);
+        }
     }
 }

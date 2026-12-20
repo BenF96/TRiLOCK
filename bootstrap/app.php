@@ -38,6 +38,13 @@ return Application::configure(basePath: dirname(__DIR__))
         );
 
         $middleware->append(\App\Http\Middleware\SecurityHeaders::class);
+
+        $middleware->web(append: [\App\Http\Middleware\NormalizeEmailInput::class]);
+
+        // Every web session remembers the password hash it signed in with; once the
+        // password changes (e.g. a reset), sessions holding the old hash are logged out
+        // on their next request - on any session driver, not just the database one.
+        $middleware->authenticateSessions();
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         // api/* always gets JSON (hardware/device callers may not send an Accept

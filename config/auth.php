@@ -98,6 +98,9 @@ return [
             'table' => env('AUTH_PASSWORD_RESET_TOKEN_TABLE', 'password_reset_tokens'),
             'expire' => 60,
             'throttle' => 60,
+            // The forgot-password form always takes at least this long to answer, so
+            // the time spent sending mail can't reveal which emails are registered.
+            'min_response_ms' => (int) env('PASSWORD_RESET_MIN_RESPONSE_MS', 2000),
         ],
     ],
 

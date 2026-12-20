@@ -52,6 +52,15 @@ class User extends Authenticatable
         ];
     }
 
+    /**
+     * Emails are stored lowercase: Postgres compares case-sensitively, so mixed-case
+     * copies would miss sign-in and password-reset lookups. See NormalizeEmailInput.
+     */
+    public function setEmailAttribute(?string $value): void
+    {
+        $this->attributes['email'] = $value === null ? null : mb_strtolower(trim($value));
+    }
+
     public function getFullNameAttribute(): string
     {
         if ($this->first_name || $this->last_name) {
