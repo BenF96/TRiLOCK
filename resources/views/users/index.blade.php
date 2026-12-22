@@ -5,15 +5,14 @@
 @section('content')
 <div class="space-y-6">
 
-    @if($inactiveFacultyCount > 0)
-        <!-- Faculty self-registrations land here as inactive until an admin activates them -->
+    @if($pendingFacultyCount > 0)
+        <!-- Faculty self-registrations wait as 'pending' until approved on Manage Faculty -->
         <div class="p-4 rounded-2xl bg-amber-950/50 border border-amber-500/40 text-amber-200 text-sm flex flex-wrap items-center justify-between gap-3">
             <span class="flex items-center gap-2">
                 <i class="fa-solid fa-user-clock text-amber-400"></i>
-                {{ $inactiveFacultyCount }} inactive faculty {{ \Illuminate\Support\Str::plural('account', $inactiveFacultyCount) }}, including new registrations awaiting approval.
-                Activate an account to let that faculty member sign in and unlock the door.
+                {{ $pendingFacultyCount }} faculty {{ \Illuminate\Support\Str::plural('registration', $pendingFacultyCount) }} awaiting verification and approval.
             </span>
-            <a href="{{ route('users.index', ['role' => 'faculty', 'status' => 'inactive']) }}" class="text-xs font-bold text-amber-300 hover:text-amber-200 underline">Review</a>
+            <a href="{{ route('faculty-manage.index') }}" class="text-xs font-bold text-amber-300 hover:text-amber-200 underline">Review on Manage Faculty</a>
         </div>
     @endif
 
@@ -41,6 +40,8 @@
                 <option value="">All Statuses</option>
                 <option value="active" {{ request('status') == 'active' ? 'selected' : '' }}>Active</option>
                 <option value="inactive" {{ request('status') == 'inactive' ? 'selected' : '' }}>Inactive</option>
+                <option value="pending" {{ request('status') == 'pending' ? 'selected' : '' }}>Pending approval</option>
+                <option value="rejected" {{ request('status') == 'rejected' ? 'selected' : '' }}>Rejected</option>
             </select>
 
             @if(request()->anyFilled(['search', 'role', 'status']))
@@ -134,6 +135,12 @@
                                 @endif
                             </td>
                             <td class="py-3.5 px-3">
+                                @if($user->awaitsApprovalDecision())
+                                    <a href="{{ route('faculty-manage.index', ['tab' => $user->status]) }}" title="Decided on Manage Faculty"
+                                       class="inline-block px-2.5 py-1 rounded-lg text-[10px] font-mono font-extrabold uppercase tracking-wider border bg-amber-500/15 text-amber-300 border-amber-500/30 hover:bg-amber-500/25 transition">
+                                        {{ $user->status }}
+                                    </a>
+                                @else
                                 <form method="POST" action="{{ route('users.toggle-status', $user) }}">
                                     @csrf
                                     @method('PATCH')
@@ -141,6 +148,7 @@
                                         {{ $user->status }}
                                     </button>
                                 </form>
+                                @endif
                             </td>
                             <td class="py-3.5 px-3 text-right">
                                 <div class="flex items-center justify-end gap-1.5">

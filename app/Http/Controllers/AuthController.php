@@ -44,11 +44,9 @@ class AuthController extends Controller
                 Auth::logout();
                 $request->session()->invalidate();
                 $request->session()->regenerateToken();
-                return back()->withErrors([
-                    'email' => $user->role === 'faculty'
-                        ? 'Access Denied: Your account is inactive or still awaiting administrator approval.'
-                        : 'Access Denied: Your account is set to inactive.',
-                ])->onlyInput('email');
+                return back()->withErrors(['email' => self::notActiveMessage($user)])
+                    ->with('resend_verification', $user->status === User::STATUS_PENDING && !$user->email_verified_at)
+                    ->onlyInput('email');
             }
 
             if (!in_array($user->role, ['admin', 'faculty'], true)) {
@@ -77,6 +75,18 @@ class AuthController extends Controller
         return back()->withErrors([
             'email' => 'The provided credentials do not match our records.',
         ])->onlyInput('email');
+    }
+
+    /** Why a correct password still can't sign in - only shown after the password matched. */
+    private static function notActiveMessage(User $user): string
+    {
+        return match ($user->status) {
+            User::STATUS_PENDING => $user->email_verified_at
+                ? 'Your registration is awaiting administrator approval. You will be emailed once it is reviewed.'
+                : 'Please verify your email first - click the link we emailed you. An administrator reviews your registration after that.',
+            User::STATUS_REJECTED => 'Your faculty registration was not approved. Contact your system administrator if you think this is a mistake.',
+            default => 'Access Denied: Your account is suspended. Contact your system administrator.',
+        };
     }
 
     /**

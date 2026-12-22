@@ -5,16 +5,21 @@ namespace App\Http\Controllers\Faculty;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Notifications\FacultyRegisteredNotification;
+use App\Notifications\VerifyFacultyEmailNotification;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Validation\Rules\Password;
+use Throwable;
 
 /**
  * Self-service sign-up for faculty members.
  *
  * A faculty account can unlock the door from the web, so a new registration is created
- * inactive: it can't sign in until an administrator reviews it and sets it to active on
- * the Users page. The registration form never sets the role or status from user input.
+ * 'pending': it can't sign in until the registrant verifies their email (signed link) AND
+ * an administrator checks the details and approves it on the Manage Faculty page. Active
+ * admins are emailed about each registration. The form never sets role or status.
  */
 class FacultyRegistrationController extends Controller
 {
@@ -40,7 +45,7 @@ class FacultyRegistrationController extends Controller
             'employee_student_id' => 'employee ID',
         ]);
 
-        User::create([
+        $user = User::create([
             'employee_student_id' => $validated['employee_student_id'],
             'first_name'          => $validated['first_name'],
             'middle_name'         => $validated['middle_name'] ?? null,
@@ -49,12 +54,28 @@ class FacultyRegistrationController extends Controller
             'email'               => $validated['email'],
             'password'            => $validated['password'], // hashed by the model cast
             'role'                => 'faculty',
-            'status'              => 'inactive', // pending admin approval
+            'status'              => User::STATUS_PENDING, // email verification + admin approval
         ]);
+
+        // Mail failures mustn't lose the registration: the admin can resend verification
+        // from Manage Faculty, and the pending count shows there regardless.
+        try {
+            $user->notify(new VerifyFacultyEmailNotification);
+        } catch (Throwable $e) {
+            report($e);
+        }
+        try {
+            Notification::send(
+                User::where('role', 'admin')->where('status', User::STATUS_ACTIVE)->get(),
+                new FacultyRegisteredNotification($user)
+            );
+        } catch (Throwable $e) {
+            report($e);
+        }
 
         return redirect()->route('login')->with(
             'status',
-            'Registration received. An administrator must approve your account before you can sign in.'
+            'Registration received. Check your email and click the verification link - then an administrator will review your account. You can sign in once it is approved.'
         );
     }
 }

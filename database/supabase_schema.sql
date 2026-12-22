@@ -26,7 +26,11 @@ CREATE TABLE IF NOT EXISTS public.users (
     password VARCHAR(255) NOT NULL,
     photo TEXT,
     role VARCHAR(30) NOT NULL DEFAULT 'student' CHECK (role IN ('admin', 'student', 'faculty', 'lab_tech')),
-    status VARCHAR(20) NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive')),
+    status VARCHAR(20) NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive', 'pending', 'rejected')), -- pending/rejected: faculty self-registration (Manage Faculty)
+    approved_at TIMESTAMP(0),
+    approved_by BIGINT REFERENCES public.users(id) ON DELETE SET NULL,
+    rejected_at TIMESTAMP(0),
+    rejection_reason VARCHAR(500),
     remember_token VARCHAR(100),
     created_at TIMESTAMP(0) DEFAULT (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Singapore'),
     updated_at TIMESTAMP(0) DEFAULT (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Singapore')

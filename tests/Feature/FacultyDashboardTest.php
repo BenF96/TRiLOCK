@@ -57,7 +57,7 @@ class FacultyDashboardTest extends TestCase
         $this->get('/login')->assertOk()->assertSee(route('faculty.register'));
     }
 
-    public function test_registration_creates_an_inactive_faculty_account()
+    public function test_registration_creates_a_pending_faculty_account()
     {
         $this->post('/register', [
             'employee_student_id'   => 'FAC-001',
@@ -73,7 +73,7 @@ class FacultyDashboardTest extends TestCase
 
         $user = User::where('email', 'grace@faculty.test')->firstOrFail();
         $this->assertSame('faculty', $user->role);
-        $this->assertSame('inactive', $user->status);
+        $this->assertSame('pending', $user->status);
         $this->assertSame('Grace Hopper', $user->name);
         $this->assertGuest();
     }
@@ -107,9 +107,9 @@ class FacultyDashboardTest extends TestCase
         $this->assertAuthenticatedAs($user);
     }
 
-    public function test_admin_users_page_flags_inactive_faculty()
+    public function test_admin_users_page_flags_pending_faculty()
     {
-        $this->faculty('inactive');
+        $this->faculty('pending');
         $admin = User::where('role', 'admin')->first();
 
         $this->actingAs($admin)->get('/users')->assertOk()->assertSee('awaiting approval');

@@ -38,10 +38,10 @@ class UserController extends Controller
 
         $users = $query->orderBy('created_at', 'desc')->paginate(10);
 
-        // Faculty registrations from /register arrive inactive - surface them for approval
-        $inactiveFacultyCount = User::where('role', 'faculty')->where('status', 'inactive')->count();
+        // Faculty registrations from /register wait as 'pending' - point to Manage Faculty
+        $pendingFacultyCount = User::pendingFaculty()->count();
 
-        return view('users.index', compact('users', 'inactiveFacultyCount'));
+        return view('users.index', compact('users', 'pendingFacultyCount'));
     }
 
     public function create()
@@ -127,7 +127,8 @@ class UserController extends Controller
             'email' => 'required|email|max:255|unique:users,email,' . $user->id,
             'password' => 'nullable|string|min:6',
             'role' => 'required|in:admin,student,faculty,lab_tech',
-            'status' => 'required|in:active,inactive',
+            // Pending / rejected registrations are decided on Manage Faculty, never here
+            'status' => $user->awaitsApprovalDecision() ? 'prohibited' : 'required|in:active,inactive',
             'photo' => 'nullable|image|max:2048',
         ]);
 
@@ -140,12 +141,14 @@ class UserController extends Controller
 
         $user->employee_student_id = $validated['employee_student_id'];
         $user->first_name = $validated['first_name'];
-        $user->middle_name = $validated['middle_name'];
+        $user->middle_name = $validated['middle_name'] ?? null;
         $user->last_name = $validated['last_name'];
         $user->name = "{$validated['first_name']} {$validated['last_name']}";
         $user->email = $validated['email'];
         $user->role = $validated['role'];
-        $user->status = $validated['status'];
+        if (!$user->awaitsApprovalDecision()) {
+            $user->status = $validated['status'];
+        }
 
         if (!empty($validated['password'])) {
             $user->password = Hash::make($validated['password']);
@@ -161,6 +164,13 @@ class UserController extends Controller
 
     public function toggleStatus(User $user)
     {
+        // Activating a pending / rejected registration would skip email verification and
+        // the approval record - those go through Manage Faculty.
+        if ($user->awaitsApprovalDecision()) {
+            return redirect()->route('faculty-manage.index', ['tab' => $user->status])
+                ->with('warning', "{$user->full_name}'s registration is decided on Manage Faculty.");
+        }
+
         $user->status = ($user->status === 'active') ? 'inactive' : 'active';
         $user->save();
 

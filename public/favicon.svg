@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- TriLock tab icon: public/logo.svg simplified for 16-32px - bigger lock, no linking lines -->
+  <defs>
+    <linearGradient id="f-body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#48a4ff"/>
+      <stop offset="1" stop-color="#006be2"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="14" fill="#0f142c"/>
+  <path d="M20 29v-8a12 12 0 0 1 24 0v8" fill="none" stroke="#77bfff" stroke-width="7" stroke-linecap="round"/>
+  <rect x="8" y="26" width="48" height="32" rx="8" fill="url(#f-body)"/>
+  <circle cx="32" cy="35" r="5" fill="#ed4831"/>
+  <circle cx="22.5" cy="49" r="4.6" fill="#eaf7ff"/>
+  <circle cx="41.5" cy="49" r="4.6" fill="#eaf7ff"/>
+</svg>

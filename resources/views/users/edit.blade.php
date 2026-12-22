@@ -87,10 +87,16 @@
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                     <label class="block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2">Account Status</label>
+                    @if($user->awaitsApprovalDecision())
+                        <a href="{{ route('faculty-manage.index', ['tab' => $user->status]) }}" class="block w-full px-4 py-2.5 rounded-xl text-sm bg-amber-500/10 border border-amber-500/30 text-amber-200 hover:bg-amber-500/15 transition">
+                            {{ ucfirst($user->status) }} - decide on Manage Faculty <i class="fa-solid fa-arrow-right text-xs ml-1"></i>
+                        </a>
+                    @else
                     <select name="status" required class="w-full px-4 py-2.5 glass-input rounded-xl text-white text-sm">
                         <option value="active" {{ old('status', $user->status) == 'active' ? 'selected' : '' }}>Active (Authorized)</option>
                         <option value="inactive" {{ old('status', $user->status) == 'inactive' ? 'selected' : '' }}>Inactive (Access Denied)</option>
                     </select>
+                    @endif
                 </div>
 
                 <div>

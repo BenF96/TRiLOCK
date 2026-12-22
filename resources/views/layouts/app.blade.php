@@ -6,6 +6,7 @@
     <meta name="csrf-token" content="{{ csrf_token() }}">
 
     <title>{{ config('app.name', 'TRILOCK') }} - Web-Based Smart Door Lock Monitoring & Access Control</title>
+    @include('partials.favicon')
 
     <!-- DNS Prefetch & Preconnect for High-Speed Asset Loading -->
     <link rel="dns-prefetch" href="https://fonts.googleapis.com">
@@ -48,11 +49,7 @@
                 <!-- Brand Header -->
                 <div class="h-20 px-6 flex items-center justify-between border-b border-slate-800/80 bg-slate-950/40">
                     <a href="{{ route('dashboard') }}" class="flex items-center gap-3.5 group">
-                        <div class="relative w-11 h-11 rounded-2xl bg-linear-to-tr from-cyan-500 via-teal-500 to-blue-600 p-[1.5px] shadow-lg shadow-cyan-500/20 group-hover:shadow-cyan-500/40 transition duration-300">
-                            <div class="w-full h-full bg-[#0f142c] rounded-[14px] flex items-center justify-center text-cyan-400 group-hover:scale-105 transition duration-300">
-                                <i class="fa-solid fa-shield-halved text-xl"></i>
-                            </div>
-                        </div>
+                        <img src="{{ asset('logo.svg') }}" alt="" class="w-11 h-11 rounded-2xl shadow-lg shadow-cyan-500/20 group-hover:shadow-cyan-500/40 group-hover:scale-105 transition duration-300">
                         <div>
                             <h1 class="font-extrabold text-xl text-white tracking-wider leading-none">TRI<span class="text-cyan-400">LOCK</span></h1>
                             <p class="text-[11px] text-slate-400 font-medium tracking-wide uppercase mt-1.5">Access Control Hub</p>
@@ -123,6 +120,14 @@
                     <a href="{{ route('users.index') }}" class="flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl transition duration-200 group {{ request()->routeIs('users.*') ? 'bg-cyan-500/10 text-cyan-300 border border-cyan-500/30 font-semibold' : 'text-slate-400 hover:bg-slate-800/50 hover:text-slate-200' }}">
                         <i class="fa-solid fa-users w-5 text-center transition group-hover:scale-110 {{ request()->routeIs('users.*') ? 'text-cyan-400' : 'text-slate-500' }}"></i>
                         <span class="text-sm">User Directory</span>
+                    </a>
+
+                    <a href="{{ route('faculty-manage.index') }}" class="flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl transition duration-200 group {{ request()->routeIs('faculty-manage.*') ? 'bg-cyan-500/10 text-cyan-300 border border-cyan-500/30 font-semibold' : 'text-slate-400 hover:bg-slate-800/50 hover:text-slate-200' }}">
+                        <i class="fa-solid fa-user-check w-5 text-center transition group-hover:scale-110 {{ request()->routeIs('faculty-manage.*') ? 'text-cyan-400' : 'text-slate-500' }}"></i>
+                        <span class="text-sm flex-1">Manage Faculty</span>
+                        @if(($pendingFacultyNavCount ?? 0) > 0)
+                            <span class="min-w-5 h-5 px-1.5 rounded-full bg-vermillion-600 text-white text-[10px] font-bold flex items-center justify-center" title="{{ $pendingFacultyNavCount }} awaiting approval">{{ $pendingFacultyNavCount }}</span>
+                        @endif
                     </a>
 
                     <a href="{{ route('logs.index') }}" class="flex items-center gap-3.5 px-3.5 py-2.5 rounded-xl transition duration-200 group {{ request()->routeIs('logs.*') ? 'bg-cyan-500/10 text-cyan-300 border border-cyan-500/30 font-semibold' : 'text-slate-400 hover:bg-slate-800/50 hover:text-slate-200' }}">

@@ -1,0 +1,160 @@
+@extends('layouts.app')
+
+@section('header_title', 'Manage Faculty')
+
+@php
+    $tabs = [
+        'pending'   => ['label' => 'Pending approval', 'icon' => 'fa-user-clock', 'status' => 'pending'],
+        'active'    => ['label' => 'Active',           'icon' => 'fa-user-check', 'status' => 'active'],
+        'suspended' => ['label' => 'Suspended',        'icon' => 'fa-user-lock',  'status' => 'inactive'],
+        'rejected'  => ['label' => 'Rejected',         'icon' => 'fa-user-xmark', 'status' => 'rejected'],
+    ];
+    $btn = 'px-3 py-1.5 rounded-lg text-[11px] font-bold transition inline-flex items-center gap-1.5 cursor-pointer';
+@endphp
+
+@section('content')
+<div class="space-y-6">
+
+    <!-- How verification works -->
+    <div class="p-4 rounded-2xl bg-cyan-500/5 border border-cyan-500/20 text-xs text-slate-300 flex gap-3">
+        <i class="fa-solid fa-circle-info text-cyan-400 mt-0.5"></i>
+        <p>
+            Faculty who register at <span class="font-mono text-cyan-300">/register</span> can't sign in until
+            <strong class="text-white">they verify their email</strong> (a link we email them) and
+            <strong class="text-white">you approve them here</strong>.
+            Before approving, check the employee ID and name against school records: an approved faculty account can unlock the door remotely.
+        </p>
+    </div>
+
+    <!-- Tabs + search -->
+    <div class="flex flex-col lg:flex-row gap-4 lg:items-center justify-between">
+        <nav class="flex flex-wrap gap-2">
+            @foreach($tabs as $key => $t)
+                @php $n = $counts[$t['status']] ?? 0; $on = $tab === $key; @endphp
+                <a href="{{ route('faculty-manage.index', ['tab' => $key]) }}"
+                   class="px-4 py-2 rounded-xl text-xs font-bold transition inline-flex items-center gap-2 border {{ $on ? 'bg-cyan-500/15 text-cyan-200 border-cyan-500/40' : 'bg-slate-900/60 text-slate-400 border-slate-800 hover:text-slate-200' }}">
+                    <i class="fa-solid {{ $t['icon'] }}"></i> {{ $t['label'] }}
+                    <span class="px-1.5 py-0.5 rounded-md text-[10px] font-mono {{ $key === 'pending' && $n > 0 ? 'bg-vermillion-600 text-white' : 'bg-slate-800 text-slate-300' }}">{{ $n }}</span>
+                </a>
+            @endforeach
+        </nav>
+
+        <form method="GET" class="flex gap-2 w-full lg:w-80">
+            <input type="hidden" name="tab" value="{{ $tab }}">
+            <input type="search" name="search" value="{{ $search }}" placeholder="Search name, email or employee ID"
+                   class="flex-1 px-4 py-2 glass-input rounded-xl text-sm">
+            <button class="px-3 rounded-xl bg-slate-800 border border-slate-700 text-slate-300 hover:text-white" title="Search"><i class="fa-solid fa-magnifying-glass"></i></button>
+        </form>
+    </div>
+
+    <!-- List -->
+    <div class="rounded-3xl glass-card border border-slate-800/80 shadow-2xl overflow-hidden">
+        @if($faculty->isEmpty())
+            <div class="p-12 text-center text-slate-500 text-sm">
+                <i class="fa-solid {{ $tabs[$tab]['icon'] }} text-3xl mb-3 block text-slate-700"></i>
+                {{ $search !== '' ? 'No faculty match that search.' : match ($tab) {
+                    'pending' => 'No registrations are waiting for approval.',
+                    'active' => 'No active faculty accounts.',
+                    'suspended' => 'No suspended faculty accounts.',
+                    default => 'No rejected registrations.',
+                } }}
+            </div>
+        @else
+            <div class="overflow-x-auto">
+            <table class="w-full text-sm">
+                <thead>
+                    <tr class="text-left text-[10px] uppercase tracking-wider text-slate-500 border-b border-slate-800/80">
+                        <th class="py-3 px-5">Faculty member</th>
+                        <th class="py-3 px-3">Employee ID</th>
+                        <th class="py-3 px-3">Email</th>
+                        <th class="py-3 px-3">{{ $tab === 'pending' ? 'Registered' : 'Decision' }}</th>
+                        <th class="py-3 px-5 text-right">Actions</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-800/60">
+                @foreach($faculty as $f)
+                    <tr class="align-top hover:bg-slate-900/40 transition" x-data="{ rejecting: false }">
+                        <td class="py-4 px-5">
+                            <div class="font-semibold text-white">{{ $f->full_name }}</div>
+                            <a href="{{ route('users.edit', $f) }}" class="text-[11px] text-slate-500 hover:text-cyan-300">Edit profile</a>
+                        </td>
+                        <td class="py-4 px-3 font-mono text-xs text-slate-200">{{ $f->employee_student_id }}</td>
+                        <td class="py-4 px-3 text-xs">
+                            <div class="text-slate-200 break-all">{{ $f->email }}</div>
+                            @if($f->email_verified_at)
+                                <span class="mt-1 inline-flex items-center gap-1 text-[10px] font-bold text-emerald-300"><i class="fa-solid fa-circle-check"></i> Verified {{ $f->email_verified_at->diffForHumans() }}</span>
+                            @else
+                                <span class="mt-1 inline-flex items-center gap-1 text-[10px] font-bold text-amber-300"><i class="fa-solid fa-envelope-circle-check"></i> Email not verified</span>
+                            @endif
+                        </td>
+                        <td class="py-4 px-3 text-xs text-slate-400">
+                            @if($tab === 'pending')
+                                <span title="{{ $f->created_at }}">{{ $f->created_at?->diffForHumans() }}</span>
+                            @elseif($f->status === 'rejected')
+                                Rejected {{ $f->rejected_at?->diffForHumans() }}
+                                @if($f->approver) <div class="text-slate-500">by {{ $f->approver->full_name }}</div> @endif
+                                @if($f->rejection_reason) <div class="mt-1 text-slate-300 italic">"{{ $f->rejection_reason }}"</div> @endif
+                            @elseif($f->approved_at)
+                                Approved {{ $f->approved_at->diffForHumans() }}
+                                @if($f->approver) <div class="text-slate-500">by {{ $f->approver->full_name }}</div> @endif
+                            @else
+                                <span class="text-slate-600">Added by an admin</span>
+                            @endif
+                        </td>
+                        <td class="py-4 px-5">
+                            <div class="flex flex-wrap justify-end gap-2">
+                                @if($tab === 'pending')
+                                    @if($f->email_verified_at)
+                                        <form method="POST" action="{{ route('faculty-manage.approve', $f) }}">
+                                            @csrf
+                                            <button class="{{ $btn }} bg-emerald-600 hover:bg-emerald-500 text-white"><i class="fa-solid fa-check"></i> Approve</button>
+                                        </form>
+                                    @else
+                                        <form method="POST" action="{{ route('faculty-manage.resend', $f) }}">
+                                            @csrf
+                                            <button class="{{ $btn }} bg-slate-800 border border-slate-700 text-slate-200 hover:text-white"><i class="fa-solid fa-paper-plane"></i> Resend verification</button>
+                                        </form>
+                                        <span class="{{ $btn }} bg-slate-900 border border-slate-800 text-slate-500 cursor-not-allowed" title="They must verify their email before you can approve">
+                                            <i class="fa-solid fa-check"></i> Approve
+                                        </span>
+                                    @endif
+                                    <button type="button" @click="rejecting = !rejecting" class="{{ $btn }} bg-rose-600/15 border border-rose-500/40 text-rose-300 hover:bg-rose-600/25"><i class="fa-solid fa-xmark"></i> Reject</button>
+                                @elseif($tab === 'active')
+                                    <form method="POST" action="{{ route('faculty-manage.suspend', $f) }}">
+                                        @csrf
+                                        <button class="{{ $btn }} bg-amber-500/15 border border-amber-500/40 text-amber-300 hover:bg-amber-500/25"><i class="fa-solid fa-user-lock"></i> Suspend</button>
+                                    </form>
+                                @elseif($tab === 'suspended')
+                                    <form method="POST" action="{{ route('faculty-manage.reactivate', $f) }}">
+                                        @csrf
+                                        <button class="{{ $btn }} bg-emerald-600 hover:bg-emerald-500 text-white"><i class="fa-solid fa-user-check"></i> Reactivate</button>
+                                    </form>
+                                @else
+                                    @if($f->email_verified_at)
+                                        <form method="POST" action="{{ route('faculty-manage.approve', $f) }}">
+                                            @csrf
+                                            <button class="{{ $btn }} bg-slate-800 border border-slate-700 text-slate-200 hover:text-white"><i class="fa-solid fa-rotate-left"></i> Approve after all</button>
+                                        </form>
+                                    @endif
+                                @endif
+                            </div>
+
+                            @if($tab === 'pending')
+                                <form method="POST" action="{{ route('faculty-manage.reject', $f) }}" x-show="rejecting" x-cloak class="mt-3 flex gap-2 justify-end">
+                                    @csrf
+                                    <input type="text" name="reason" maxlength="500" placeholder="Reason (optional, emailed to them)"
+                                           class="w-64 px-3 py-1.5 glass-input rounded-lg text-xs">
+                                    <button class="{{ $btn }} bg-rose-600 hover:bg-rose-500 text-white">Confirm reject</button>
+                                </form>
+                            @endif
+                        </td>
+                    </tr>
+                @endforeach
+                </tbody>
+            </table>
+            </div>
+            <div class="px-5 py-4 border-t border-slate-800/80">{{ $faculty->links() }}</div>
+        @endif
+    </div>
+</div>
+@endsection

@@ -4,6 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>TRILOCK &bull; Secure Laboratory Access Console</title>
+    @include('partials.favicon')
     
     <!-- Google Fonts & Font Awesome -->
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -25,11 +26,7 @@
         
         <!-- Header Branding -->
         <div class="text-center mb-8">
-            <div class="relative w-16 h-16 rounded-2xl bg-linear-to-tr from-cyan-500 via-teal-500 to-blue-600 p-[1.5px] shadow-xl shadow-cyan-500/30 mx-auto mb-5">
-                <div class="w-full h-full bg-[#0f142c] rounded-[14px] flex items-center justify-center text-cyan-400">
-                    <i class="fa-solid fa-shield-halved text-2xl"></i>
-                </div>
-            </div>
+            <img src="{{ asset('logo.svg') }}" alt="TriLock" class="w-16 h-16 rounded-2xl shadow-xl shadow-cyan-500/30 mx-auto mb-5">
             
             <div class="flex items-center justify-center gap-2 mb-1">
                 <h1 class="text-2xl font-extrabold text-white tracking-tight">TRI<span class="text-cyan-400">LOCK</span></h1>
@@ -55,6 +52,15 @@
                         <li>{{ $error }}</li>
                     @endforeach
                 </ul>
+                @if(session('resend_verification'))
+                    <form method="POST" action="{{ route('faculty.verify-email.resend') }}" class="mt-3">
+                        @csrf
+                        <input type="hidden" name="email" value="{{ old('email') }}">
+                        <button type="submit" class="text-xs font-bold text-cyan-300 hover:text-cyan-200 underline cursor-pointer">
+                            Resend the verification email
+                        </button>
+                    </form>
+                @endif
             </div>
         @endif
 

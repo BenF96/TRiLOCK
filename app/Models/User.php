@@ -16,6 +16,12 @@ class User extends Authenticatable
      *
      * @var list<string>
      */
+    /** Account statuses. Only 'active' can sign in or use credentials at the door. */
+    public const STATUS_ACTIVE   = 'active';
+    public const STATUS_INACTIVE = 'inactive'; // suspended by an admin
+    public const STATUS_PENDING  = 'pending';  // faculty self-registration awaiting verification
+    public const STATUS_REJECTED = 'rejected'; // faculty self-registration an admin turned down
+
     protected $fillable = [
         'employee_student_id',
         'first_name',
@@ -48,8 +54,28 @@ class User extends Authenticatable
     {
         return [
             'email_verified_at' => 'datetime',
+            'approved_at' => 'datetime',
+            'rejected_at' => 'datetime',
             'password' => 'hashed',
         ];
+    }
+
+    /** The admin who approved this faculty registration. */
+    public function approver()
+    {
+        return $this->belongsTo(User::class, 'approved_by');
+    }
+
+    /** Faculty registrations waiting on the Manage Faculty page. */
+    public function scopePendingFaculty($query)
+    {
+        return $query->where('role', 'faculty')->where('status', self::STATUS_PENDING);
+    }
+
+    /** Status changes for pending / rejected accounts go through Manage Faculty only. */
+    public function awaitsApprovalDecision(): bool
+    {
+        return in_array($this->status, [self::STATUS_PENDING, self::STATUS_REJECTED], true);
     }
 
     /**
@@ -64,7 +90,8 @@ class User extends Authenticatable
     public function getFullNameAttribute(): string
     {
         if ($this->first_name || $this->last_name) {
-            return trim("{$this->first_name} {$this->middle_name} {$this->last_name}");
+            // Skip blank parts - no double space when there's no middle name
+            return implode(' ', array_filter(array_map('trim', [$this->first_name ?? '', $this->middle_name ?? '', $this->last_name ?? ''])));
         }
         return $this->name ?? 'Unknown User';
     }

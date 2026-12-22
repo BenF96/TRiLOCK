@@ -6,6 +6,7 @@ use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 use Symfony\Component\Mailer\Bridge\Brevo\Transport\BrevoTransportFactory;
 use Symfony\Component\Mailer\Transport\Dsn;
@@ -27,6 +28,11 @@ class AppServiceProvider extends ServiceProvider
     {
         // MAIL_MAILER=brevo: Brevo's HTTPS API (Symfony bridge), not SMTP - Render blocks
         // outbound SMTP ports, so an SMTP relay would never connect from production.
+        // Pending-registration badge on the admin sidebar's Manage Faculty item
+        View::composer('layouts.app', function ($view) {
+            $view->with('pendingFacultyNavCount', auth()->check() ? \App\Models\User::pendingFaculty()->count() : 0);
+        });
+
         Mail::extend('brevo', fn () => (new BrevoTransportFactory)->create(
             new Dsn('brevo+api', 'default', config('services.brevo.key'))
         ));
