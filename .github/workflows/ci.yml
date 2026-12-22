@@ -32,7 +32,11 @@ jobs:
         run: npm run build
 
       - name: Prepare test environment
-        run: php artisan key:generate --ansi
+        # No .env is committed; key:generate needs one to write APP_KEY into.
+        # phpunit.xml overrides the DB/mail/cache settings for tests.
+        run: |
+          cp .env.example .env
+          php artisan key:generate --ansi
 
       - name: Run test suite
         run: php artisan test
