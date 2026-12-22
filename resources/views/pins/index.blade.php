@@ -41,7 +41,7 @@
                 </div>
             </div>
 
-            <button type="submit" class="px-6 py-2.5 bg-linear-to-r from-cyan-500 to-teal-500 hover:from-cyan-400 hover:to-teal-400 text-white font-bold text-sm rounded-xl shadow-lg shadow-cyan-500/20 transition transform active:scale-95 flex items-center justify-center gap-2 cursor-pointer">
+            <button type="submit" class="px-6 py-2.5 bg-linear-to-r from-vermillion-600 to-vermillion-500 hover:from-vermillion-700 hover:to-vermillion-600 text-white font-bold text-sm rounded-xl shadow-lg shadow-vermillion-600/20 transition transform active:scale-95 flex items-center justify-center gap-2 cursor-pointer">
                 <i class="fa-solid fa-floppy-disk"></i> Assign
             </button>
         </form>
@@ -61,7 +61,7 @@
             </div>
             
             <div class="flex items-center gap-3">
-                <a href="{{ route('enroll.wizard') }}" class="px-4 py-2.5 bg-linear-to-r from-cyan-500 to-teal-500 hover:from-cyan-400 hover:to-teal-400 text-white font-bold rounded-xl text-xs shadow-lg shadow-cyan-500/20 transition flex items-center gap-2">
+                <a href="{{ route('enroll.wizard') }}" class="px-4 py-2.5 bg-linear-to-r from-vermillion-600 to-vermillion-500 hover:from-vermillion-700 hover:to-vermillion-600 text-white font-bold rounded-xl text-xs shadow-lg shadow-vermillion-600/20 transition flex items-center gap-2">
                     <i class="fa-solid fa-wand-magic-sparkles"></i> Enroll via Wizard
                 </a>
                 <span class="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-800 text-xs text-slate-400 font-mono">
@@ -87,7 +87,7 @@
                         <tr class="hover:bg-slate-800/40 transition">
                             <td class="py-3.5 px-3">
                                 <div class="flex items-center gap-3">
-                                    <div class="w-9 h-9 rounded-xl bg-[#070b16] border border-cyan-500/30 flex items-center justify-center text-xs font-bold text-cyan-400">
+                                    <div class="w-9 h-9 rounded-xl bg-[#090c21] border border-cyan-500/30 flex items-center justify-center text-xs font-bold text-cyan-400">
                                         {{ strtoupper(substr($pin->user->first_name ?? $pin->user->name ?? 'U', 0, 1)) }}
                                     </div>
                                     <div>
@@ -97,7 +97,7 @@
                                 </div>
                             </td>
                             <td class="py-3.5 px-3 font-mono text-slate-400 text-sm">
-                                <span class="px-2.5 py-1 rounded-lg bg-[#070b16] border border-slate-800 text-cyan-400 tracking-widest">
+                                <span class="px-2.5 py-1 rounded-lg bg-[#090c21] border border-slate-800 text-cyan-400 tracking-widest">
                                     &bull;&bull;&bull;&bull;&bull;&bull;
                                 </span>
                             </td>

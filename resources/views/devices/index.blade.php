@@ -19,7 +19,7 @@
             </div>
 
             <div class="flex items-center gap-3 w-full sm:w-auto">
-                <a href="{{ route('devices.create') }}" class="px-4 py-2.5 bg-linear-to-r from-blue-600 to-cyan-600 hover:from-blue-500 hover:to-cyan-500 text-white font-bold rounded-xl text-xs shadow-lg shadow-blue-500/20 transition flex items-center gap-2 whitespace-nowrap">
+                <a href="{{ route('devices.create') }}" class="px-4 py-2.5 bg-linear-to-r from-vermillion-600 to-vermillion-500 hover:from-vermillion-700 hover:to-vermillion-600 text-white font-bold rounded-xl text-xs shadow-lg shadow-vermillion-600/20 transition flex items-center gap-2 whitespace-nowrap">
                     <i class="fa-solid fa-plus"></i> Register Device
                 </a>
 
@@ -71,7 +71,7 @@
                             }">
                             <td class="py-3.5 px-3">
                                 <div class="flex items-center gap-2.5">
-                                    <div class="w-8 h-8 rounded-lg bg-[#070b16] border border-blue-500/30 flex items-center justify-center text-blue-400 text-xs">
+                                    <div class="w-8 h-8 rounded-lg bg-[#090c21] border border-blue-500/30 flex items-center justify-center text-blue-400 text-xs">
                                         <i class="fa-solid {{ $device->device_type === 'esp32_cam' ? 'fa-video' : 'fa-microchip' }}"></i>
                                     </div>
                                     <div>

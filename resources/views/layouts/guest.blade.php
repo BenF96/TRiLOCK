@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" class="h-full bg-[#070b14] text-slate-100 antialiased selection:bg-cyan-500 selection:text-white">
+<html lang="en" class="h-full bg-[#090c21] text-slate-100 antialiased selection:bg-cyan-500 selection:text-white">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -12,16 +12,16 @@
 
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body class="h-full font-sans antialiased bg-[#070b14] text-slate-100 flex items-center justify-center p-4 relative overflow-hidden">
+<body class="h-full font-sans antialiased bg-[#090c21] text-slate-100 flex items-center justify-center p-4 relative overflow-hidden">
 
     <div class="absolute -top-32 -left-32 w-96 h-96 bg-cyan-500/15 rounded-full blur-[120px] pointer-events-none"></div>
     <div class="absolute -bottom-32 -right-32 w-96 h-96 bg-blue-600/15 rounded-full blur-[120px] pointer-events-none"></div>
 
-    <div class="w-full max-w-md p-8 sm:p-10 rounded-3xl bg-[#0b1222]/80 border border-slate-800/90 backdrop-blur-2xl shadow-2xl relative z-10">
+    <div class="w-full max-w-md p-8 sm:p-10 rounded-3xl bg-[#0f142c]/80 border border-slate-800/90 backdrop-blur-2xl shadow-2xl relative z-10">
 
         <div class="text-center mb-8">
             <div class="relative w-16 h-16 rounded-2xl bg-linear-to-tr from-cyan-500 via-teal-500 to-blue-600 p-[1.5px] shadow-xl shadow-cyan-500/30 mx-auto mb-5">
-                <div class="w-full h-full bg-[#0a1020] rounded-[14px] flex items-center justify-center text-cyan-400">
+                <div class="w-full h-full bg-[#0f142c] rounded-[14px] flex items-center justify-center text-cyan-400">
                     <i class="fa-solid @yield('icon', 'fa-key') text-2xl"></i>
                 </div>
             </div>

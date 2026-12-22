@@ -8,7 +8,7 @@
     <!-- Report Type Tabs & Filter Bar -->
     <div class="p-6 sm:p-7 rounded-3xl glass-card border border-slate-800/80 shadow-2xl flex flex-col lg:flex-row items-center justify-between gap-4">
         
-        <div class="flex items-center gap-1.5 bg-[#070b16] p-1.5 rounded-2xl border border-slate-800 w-full lg:w-auto">
+        <div class="flex items-center gap-1.5 bg-[#090c21] p-1.5 rounded-2xl border border-slate-800 w-full lg:w-auto">
             <a href="{{ route('reports.index', ['type' => 'daily']) }}" class="px-4 py-2 rounded-xl text-xs font-bold transition {{ $reportType === 'daily' ? 'bg-linear-to-r from-cyan-500 to-teal-500 text-white shadow-md shadow-cyan-500/20' : 'text-slate-400 hover:text-white' }}">Daily Report</a>
             <a href="{{ route('reports.index', ['type' => 'weekly']) }}" class="px-4 py-2 rounded-xl text-xs font-bold transition {{ $reportType === 'weekly' ? 'bg-linear-to-r from-cyan-500 to-teal-500 text-white shadow-md shadow-cyan-500/20' : 'text-slate-400 hover:text-white' }}">Weekly Report</a>
             <a href="{{ route('reports.index', ['type' => 'monthly']) }}" class="px-4 py-2 rounded-xl text-xs font-bold transition {{ $reportType === 'monthly' ? 'bg-linear-to-r from-cyan-500 to-teal-500 text-white shadow-md shadow-cyan-500/20' : 'text-slate-400 hover:text-white' }}">Monthly Report</a>

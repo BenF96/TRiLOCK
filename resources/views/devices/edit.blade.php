@@ -111,7 +111,7 @@
 
             <div class="flex items-center justify-end gap-3 pt-4 border-t border-slate-800/80">
                 <a href="{{ route('devices.index') }}" class="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs transition">Cancel</a>
-                <button type="submit" class="px-6 py-2.5 rounded-xl bg-linear-to-r from-blue-600 to-cyan-600 hover:from-blue-500 hover:to-cyan-500 text-white font-bold text-xs shadow-lg shadow-blue-500/20 transition transform active:scale-95 cursor-pointer">
+                <button type="submit" class="px-6 py-2.5 rounded-xl bg-linear-to-r from-vermillion-600 to-vermillion-500 hover:from-vermillion-700 hover:to-vermillion-600 text-white font-bold text-xs shadow-lg shadow-vermillion-600/20 transition transform active:scale-95 cursor-pointer">
                     <i class="fa-solid fa-floppy-disk mr-1"></i> Save Changes
                 </button>
             </div>

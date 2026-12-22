@@ -11,7 +11,7 @@
 
         <div class="flex flex-col sm:flex-row items-center sm:items-start gap-6 pb-6 border-b border-slate-800/80 relative z-10">
             <div class="relative w-20 h-20 rounded-2xl bg-linear-to-tr from-cyan-500 via-teal-500 to-blue-600 p-0.5 shadow-xl shadow-cyan-500/20 shrink-0">
-                <div class="w-full h-full bg-[#0a1020] rounded-[14px] flex items-center justify-center text-white text-3xl font-extrabold overflow-hidden">
+                <div class="w-full h-full bg-[#0f142c] rounded-[14px] flex items-center justify-center text-white text-3xl font-extrabold overflow-hidden">
                     @if($user->photo)
                         <img src="{{ $user->photo_url }}" alt="Avatar" class="w-full h-full object-cover">
                     @else
@@ -108,7 +108,7 @@
             </div>
 
             <div class="flex items-center justify-end gap-3 pt-4">
-                <button type="submit" class="px-6 py-2.5 bg-linear-to-r from-cyan-500 to-teal-500 hover:from-cyan-400 hover:to-teal-400 text-white font-bold text-sm rounded-xl shadow-lg shadow-cyan-500/20 transition transform active:scale-95 flex items-center gap-2">
+                <button type="submit" class="px-6 py-2.5 bg-linear-to-r from-vermillion-600 to-vermillion-500 hover:from-vermillion-700 hover:to-vermillion-600 text-white font-bold text-sm rounded-xl shadow-lg shadow-vermillion-600/20 transition transform active:scale-95 flex items-center gap-2">
                     <i class="fa-solid fa-floppy-disk"></i>
                     <span>Save Changes</span>
                 </button>

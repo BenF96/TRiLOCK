@@ -47,7 +47,7 @@
             </div>
 
             <div class="flex items-end gap-2">
-                <button type="submit" class="flex-1 py-2.5 px-4 bg-linear-to-r from-cyan-500 to-teal-500 hover:from-cyan-400 hover:to-teal-400 text-white font-bold rounded-xl text-xs shadow-lg shadow-cyan-500/20 transition cursor-pointer">
+                <button type="submit" class="flex-1 py-2.5 px-4 bg-linear-to-r from-vermillion-600 to-vermillion-500 hover:from-vermillion-700 hover:to-vermillion-600 text-white font-bold rounded-xl text-xs shadow-lg shadow-vermillion-600/20 transition cursor-pointer">
                     <i class="fa-solid fa-filter mr-1"></i> Apply Filter
                 </button>
                 @if(request()->anyFilled(['search', 'access_type', 'auth_method', 'date_from']))
@@ -109,7 +109,7 @@
                             <td class="py-3.5 px-3 font-mono text-xs text-slate-500">#{{ $log->id }}</td>
                             <td class="py-3.5 px-3">
                                 <div class="flex items-center gap-3">
-                                    <div class="w-9 h-9 rounded-xl bg-[#070b16] border border-slate-800 flex items-center justify-center text-xs font-bold text-slate-300 overflow-hidden shrink-0">
+                                    <div class="w-9 h-9 rounded-xl bg-[#090c21] border border-slate-800 flex items-center justify-center text-xs font-bold text-slate-300 overflow-hidden shrink-0">
                                         @if($log->user && $log->user->photo)
                                             <img src="{{ $log->user->photo_url }}" alt="Photo" class="w-full h-full object-cover">
                                         @elseif($log->user)

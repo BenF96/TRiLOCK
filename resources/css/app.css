@@ -7,6 +7,82 @@
     --font-sans: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+    /*
+     * TriLock colourway - 60 / 30 / 10:
+     *   Midnight Ink 60%  backgrounds, surfaces, borders, body text  (the `slate` utilities)
+     *   Azure blue   30%  links, icons, active states, focus, brand  (`cyan`, with `blue`
+     *                     and `teal` as near shades so gradients keep their depth)
+     *   Vermillion   10%  primary call-to-action buttons only        (`vermillion`)
+     * Status colours keep their meaning and are NOT part of the scheme: emerald = granted
+     * / online, rose = denied / error, amber = warning / bypass.
+     */
+
+    /* Midnight Ink */
+    --color-slate-50: #f4f6fa;
+    --color-slate-100: #e9edf5;
+    --color-slate-200: #d6dcec;
+    --color-slate-300: #b9c2d9;
+    --color-slate-400: #929ebb;
+    --color-slate-500: #697597;
+    --color-slate-600: #495579;
+    --color-slate-700: #323c5f;
+    --color-slate-800: #202748;
+    --color-slate-900: #121731;
+    --color-slate-950: #090c21;
+    --color-ink-950: #090c21;
+
+    /* Azure blue */
+    --color-cyan-50: #eaf7ff;
+    --color-cyan-100: #d2edff;
+    --color-cyan-200: #aadbff;
+    --color-cyan-300: #77bfff;
+    --color-cyan-400: #48a4ff;
+    --color-cyan-500: #1684f7;
+    --color-cyan-600: #006be2;
+    --color-cyan-700: #0056be;
+    --color-cyan-800: #044296;
+    --color-cyan-900: #0b3474;
+    --color-cyan-950: #06204d;
+    --color-blue-50: #e2ecfa;
+    --color-blue-100: #cbe2ff;
+    --color-blue-200: #a6cfff;
+    --color-blue-300: #78b3ff;
+    --color-blue-400: #5097ff;
+    --color-blue-500: #2d77ee;
+    --color-blue-600: #1f5ed9;
+    --color-blue-700: #1849b5;
+    --color-blue-800: #14368d;
+    --color-blue-900: #11296c;
+    --color-blue-950: #081645;
+    --color-teal-50: #effeff;
+    --color-teal-100: #d3f6ff;
+    --color-teal-200: #a4e5ff;
+    --color-teal-300: #65ccff;
+    --color-teal-400: #01b2ff;
+    --color-teal-500: #0093f7;
+    --color-teal-600: #007be3;
+    --color-teal-700: #0064c0;
+    --color-teal-800: #004e99;
+    --color-teal-900: #003e78;
+    --color-teal-950: #002851;
+
+    /* Decorative glows only - folded into azure */
+    --color-indigo-500: #1684f7;
+    --color-indigo-600: #006be2;
+
+    /* Vermillion orange - CTA accent; white text needs 600+ for contrast */
+    --color-vermillion-50: #fff1ed;
+    --color-vermillion-100: #ffe1d8;
+    --color-vermillion-200: #ffc3b3;
+    --color-vermillion-300: #ff9c85;
+    --color-vermillion-400: #fd6e55;
+    --color-vermillion-500: #ed4831;
+    --color-vermillion-600: #d53424;
+    --color-vermillion-700: #ae241b;
+    --color-vermillion-800: #891d16;
+    --color-vermillion-900: #6d1c15;
+    --color-vermillion-950: #43100b;
 }
 
 [x-cloak] { display: none !important; }
@@ -17,19 +93,19 @@
     height: 6px;
 }
 ::-webkit-scrollbar-track {
-    background: #070b14;
+    background: #090c21;
 }
 ::-webkit-scrollbar-thumb {
-    background: #1e293b;
+    background: #202748;
     border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-    background: #334155;
+    background: #323c5f;
 }
 
 /* Glassmorphism Styles */
 .glass-card {
-    background: rgba(13, 21, 39, 0.65);
+    background: rgba(18, 23, 49, 0.65);
     backdrop-filter: blur(16px);
     -webkit-backdrop-filter: blur(16px);
     border: 1px solid rgba(255, 255, 255, 0.07);
@@ -38,21 +114,21 @@
     transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 .glass-card-hover:hover {
-    background: rgba(18, 29, 53, 0.85);
-    border-color: rgba(6, 182, 212, 0.35);
+    background: rgba(24, 31, 62, 0.85);
+    border-color: rgba(22, 132, 247, 0.35);
     transform: translateY(-2px);
-    box-shadow: 0 12px 30px -10px rgba(6, 182, 212, 0.15);
+    box-shadow: 0 12px 30px -10px rgba(22, 132, 247, 0.15);
 }
 .glass-input {
-    background: rgba(8, 14, 28, 0.8);
+    background: rgba(9, 12, 33, 0.8);
     border: 1px solid rgba(255, 255, 255, 0.1);
     color: #f8fafc;
     transition: all 0.2s ease;
 }
 .glass-input:focus {
-    background: rgba(13, 22, 42, 0.95);
-    border-color: #06b6d4;
-    box-shadow: 0 0 0 3px rgba(6, 182, 212, 0.15);
+    background: rgba(16, 21, 46, 0.95);
+    border-color: #1684f7;
+    box-shadow: 0 0 0 3px rgba(22, 132, 247, 0.15);
     outline: none;
 }
 

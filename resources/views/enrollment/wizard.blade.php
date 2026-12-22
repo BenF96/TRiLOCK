@@ -6,8 +6,8 @@
 <style>
 /* ── Stepper ────────────────────────────────────────────────────────────── */
 .step-connector { flex:1; height:2px; transition:background .4s; }
-.step-connector.done    { background:linear-gradient(90deg,#06b6d4,#22d3ee); }
-.step-connector.pending { background:#1e293b; }
+.step-connector.done    { background:linear-gradient(90deg,#1684f7,#48a4ff); }
+.step-connector.pending { background:#202748; }
 
 .step-circle {
     width:2.5rem; height:2.5rem; border-radius:50%;
@@ -16,13 +16,13 @@
     transition:all .35s cubic-bezier(.4,0,.2,1);
     position:relative; z-index:1; flex-shrink:0;
 }
-.step-circle.active  { background:linear-gradient(135deg,#0ea5e9,#06b6d4); border:2px solid #06b6d4; box-shadow:0 0 20px rgba(6,182,212,.5); color:#fff; }
+.step-circle.active  { background:linear-gradient(135deg,#1684f7,#1684f7); border:2px solid #1684f7; box-shadow:0 0 20px rgba(22,132,247,.5); color:#fff; }
 .step-circle.done    { background:linear-gradient(135deg,#10b981,#34d399); border:2px solid #10b981; color:#fff; }
-.step-circle.pending { background:#070b16; border:2px solid #1e293b; color:#475569; }
+.step-circle.pending { background:#090c21; border:2px solid #202748; color:#495579; }
 
 /* ── Cards ──────────────────────────────────────────────────────────────── */
 .wiz-card {
-    background:rgba(13,21,39,.75);
+    background:rgba(18,23,49,.75);
     backdrop-filter:blur(16px);
     -webkit-backdrop-filter:blur(16px);
     border:1px solid rgba(255,255,255,.08);
@@ -33,30 +33,30 @@
 /* ── Inputs ─────────────────────────────────────────────────────────────── */
 .e-input {
     width:100%; padding:.7rem 1rem;
-    background:rgba(7,11,22,.9);
+    background:rgba(9,12,33,.9);
     border:1px solid rgba(255,255,255,.1);
     border-radius:.75rem;
-    color:#f8fafc; font-size:.85rem;
+    color:#f4f6fa; font-size:.85rem;
     transition:all .2s ease;
     outline:none;
 }
-.e-input:focus  { border-color:#06b6d4; box-shadow:0 0 0 3px rgba(6,182,212,.15); background:rgba(13,22,42,.95); }
-.e-input::placeholder { color:#475569; }
+.e-input:focus  { border-color:#1684f7; box-shadow:0 0 0 3px rgba(22,132,247,.15); background:rgba(16,21,46,.95); }
+.e-input::placeholder { color:#495579; }
 .e-input.error  { border-color:#f43f5e; }
-.e-label { display:block; font-size:.7rem; font-weight:700; color:#94a3b8; text-transform:uppercase; letter-spacing:.08em; margin-bottom:.45rem; }
+.e-label { display:block; font-size:.7rem; font-weight:700; color:#929ebb; text-transform:uppercase; letter-spacing:.08em; margin-bottom:.45rem; }
 
 /* ── Buttons ────────────────────────────────────────────────────────────── */
 .btn-primary { padding:.7rem 1.6rem; border-radius:.85rem; font-weight:700; font-size:.82rem; cursor:pointer; transition:all .2s; display:inline-flex; align-items:center; gap:.5rem; }
 .btn-primary:disabled { opacity:.45; cursor:not-allowed; }
-.btn-ghost   { padding:.7rem 1.3rem; border-radius:.85rem; font-weight:600; font-size:.82rem; cursor:pointer; transition:all .2s; background:#1e293b; color:#94a3b8; }
-.btn-ghost:hover { background:#334155; color:#f8fafc; }
+.btn-ghost   { padding:.7rem 1.3rem; border-radius:.85rem; font-weight:600; font-size:.82rem; cursor:pointer; transition:all .2s; background:#202748; color:#929ebb; }
+.btn-ghost:hover { background:#323c5f; color:#f4f6fa; }
 .btn-ghost:disabled { opacity:.4; cursor:not-allowed; }
-.btn-outline { padding:.7rem 1.3rem; border-radius:.85rem; font-weight:600; font-size:.82rem; cursor:pointer; transition:all .2s; border:1px solid #334155; color:#94a3b8; background:transparent; }
-.btn-outline:hover { border-color:#64748b; color:#f8fafc; }
+.btn-outline { padding:.7rem 1.3rem; border-radius:.85rem; font-weight:600; font-size:.82rem; cursor:pointer; transition:all .2s; border:1px solid #323c5f; color:#929ebb; background:transparent; }
+.btn-outline:hover { border-color:#697597; color:#f4f6fa; }
 .btn-outline:disabled { opacity:.4; cursor:not-allowed; }
 
 /* ── Hardware panels ────────────────────────────────────────────────────── */
-.hw-panel { border-radius:1.25rem; background:rgba(7,11,22,.85); border:1px solid rgba(255,255,255,.08); padding:1.75rem; text-align:center; }
+.hw-panel { border-radius:1.25rem; background:rgba(9,12,33,.85); border:1px solid rgba(255,255,255,.08); padding:1.75rem; text-align:center; }
 
 @keyframes hwPulse {
     0%,100% { transform:scale(1); box-shadow:0 0 0 0 currentColor; }
@@ -70,16 +70,16 @@
 }
 .hw-icon-ring.scanning { animation:hwPulse 1.6s ease-in-out infinite; }
 .hw-icon-ring.pin-scan { background:rgba(168,85,247,.15); box-shadow:0 0 0 0 rgba(168,85,247,.4); }
-.hw-icon-ring.fp-scan  { background:rgba(6,182,212,.15);  box-shadow:0 0 0 0 rgba(6,182,212,.4); }
+.hw-icon-ring.fp-scan  { background:rgba(22,132,247,.15);  box-shadow:0 0 0 0 rgba(22,132,247,.4); }
 .hw-icon-ring.rfid-scan{ background:rgba(139,92,246,.15); box-shadow:0 0 0 0 rgba(139,92,246,.4); }
 .hw-icon-ring.done-ring{ background:rgba(16,185,129,.15); }
-.hw-icon-ring.idle-ring{ background:rgba(15,23,42,.6); }
+.hw-icon-ring.idle-ring{ background:rgba(18,23,49,.6); }
 
 /* ── Status log ─────────────────────────────────────────────────────────── */
-.status-log { height:9.5rem; overflow-y:auto; background:rgba(5,9,18,.95); border:1px solid rgba(255,255,255,.08); border-radius:1rem; padding:.75rem 1rem; font-family:'JetBrains Mono',monospace; font-size:.76rem; color:#64748b; scroll-behavior:smooth; }
+.status-log { height:9.5rem; overflow-y:auto; background:rgba(7,10,28,.95); border:1px solid rgba(255,255,255,.08); border-radius:1rem; padding:.75rem 1rem; font-family:'JetBrains Mono',monospace; font-size:.76rem; color:#697597; scroll-behavior:smooth; }
 .log-line   { display:flex; gap:.5rem; padding:.2rem 0; }
-.log-ts     { color:#334155; flex-shrink:0; }
-.log-info   { color:#38bdf8; }
+.log-ts     { color:#323c5f; flex-shrink:0; }
+.log-info   { color:#48a4ff; }
 .log-ok     { color:#34d399; }
 .log-warn   { color:#fb923c; }
 .log-err    { color:#f87171; }
@@ -91,8 +91,8 @@
 /* ── Review table ───────────────────────────────────────────────────────── */
 .review-row { display:grid; grid-template-columns:1fr 1fr; gap:1rem; padding:1rem 1.25rem; border-bottom:1px solid rgba(255,255,255,.04); }
 .review-row:last-child { border-bottom:none; }
-.review-label { font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.08em; color:#64748b; margin-bottom:.25rem; }
-.review-val   { font-size:.85rem; color:#f8fafc; font-weight:500; }
+.review-label { font-size:.7rem; font-weight:700; text-transform:uppercase; letter-spacing:.08em; color:#697597; margin-bottom:.25rem; }
+.review-val   { font-size:.85rem; color:#f4f6fa; font-weight:500; }
 </style>
 @endpush
 
@@ -133,7 +133,7 @@
         </select>
 
         <button @click="beginEnrollment()" :disabled="busy || !deviceId"
-                class="w-full px-6 py-3 bg-linear-to-r from-cyan-500 to-teal-500 hover:from-cyan-400 hover:to-teal-400 text-white font-bold text-xs rounded-xl shadow-lg shadow-cyan-500/20 transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer">
+                class="w-full px-6 py-3 bg-linear-to-r from-vermillion-600 to-vermillion-500 hover:from-vermillion-700 hover:to-vermillion-600 text-white font-bold text-xs rounded-xl shadow-lg shadow-vermillion-600/20 transition disabled:opacity-50 disabled:cursor-not-allowed cursor-pointer">
             <i class="fa-solid fa-arrow-right mr-1"></i> Begin Enrollment
         </button>
     </div>
@@ -237,7 +237,7 @@
 
         <div class="flex justify-end pt-3 border-t border-slate-800/60">
             <button id="btn0_next" @click="step0Submit()" :disabled="busy"
-                    class="btn-primary bg-linear-to-r from-cyan-600 to-cyan-500 hover:from-cyan-500 hover:to-cyan-400 text-white shadow-lg shadow-cyan-900/30">
+                    class="btn-primary bg-linear-to-r from-vermillion-600 to-vermillion-500 hover:from-vermillion-700 hover:to-vermillion-600 text-white shadow-lg shadow-vermillion-600/30">
                 <i x-show="busy" class="fa-solid fa-circle-notch fa-spin"></i>
                 <span x-text="busy?'Saving...':'Next — Keypad PIN'"></span>
                 <i x-show="!busy" class="fa-solid fa-arrow-right"></i>
@@ -369,7 +369,7 @@
             <button id="btn2_skip" @click="skipFp()" :disabled="fp.state==='scanning'" class="btn-outline">Skip Fingerprint</button>
             <button id="btn2_next" @click="currentStep=3"
                     :disabled="fp.state==='scanning'||(fp.state!=='skipped'&&fp.state!=='done')"
-                    class="btn-primary bg-linear-to-r from-cyan-600 to-cyan-500 hover:from-cyan-500 hover:to-cyan-400 text-white">
+                    class="btn-primary bg-linear-to-r from-vermillion-600 to-vermillion-500 hover:from-vermillion-700 hover:to-vermillion-600 text-white">
                 Next — RFID <i class="fa-solid fa-arrow-right"></i>
             </button>
         </div>

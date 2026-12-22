@@ -58,7 +58,7 @@
                 </div>
             </div>
 
-            <div class="p-4 rounded-2xl bg-[#070b16] border border-slate-800 text-xs text-slate-400 font-mono leading-relaxed">
+            <div class="p-4 rounded-2xl bg-[#090c21] border border-slate-800 text-xs text-slate-400 font-mono leading-relaxed">
                 <i class="fa-solid fa-circle-info text-cyan-400 mr-1"></i>
                 A unique API token is generated automatically on save. You'll copy it — along with this
                 device's numeric ID — into the ESP32 firmware's <code class="text-cyan-300">DEVICE_API_KEY</code>
@@ -67,7 +67,7 @@
 
             <div class="flex items-center justify-end gap-3 pt-4 border-t border-slate-800/80">
                 <a href="{{ route('devices.index') }}" class="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs transition">Cancel</a>
-                <button type="submit" class="px-6 py-2.5 rounded-xl bg-linear-to-r from-blue-600 to-cyan-600 hover:from-blue-500 hover:to-cyan-500 text-white font-bold text-xs shadow-lg shadow-blue-500/20 transition transform active:scale-95 cursor-pointer">
+                <button type="submit" class="px-6 py-2.5 rounded-xl bg-linear-to-r from-vermillion-600 to-vermillion-500 hover:from-vermillion-700 hover:to-vermillion-600 text-white font-bold text-xs shadow-lg shadow-vermillion-600/20 transition transform active:scale-95 cursor-pointer">
                     <i class="fa-solid fa-microchip mr-1"></i> Register Device
                 </button>
             </div>

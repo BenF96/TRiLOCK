@@ -181,7 +181,7 @@
                             <tr class="hover:bg-slate-800/40 transition duration-150">
                                 <td class="py-3.5 px-3">
                                     <div class="flex items-center gap-3">
-                                        <div class="w-9 h-9 rounded-xl bg-[#090e1a] border border-slate-800 flex items-center justify-center text-xs font-bold text-slate-300 overflow-hidden shrink-0">
+                                        <div class="w-9 h-9 rounded-xl bg-[#0c0f26] border border-slate-800 flex items-center justify-center text-xs font-bold text-slate-300 overflow-hidden shrink-0">
                                             @if($log->user && $log->user->photo)
                                                 <img src="{{ $log->user->photo_url }}" alt="Photo" class="w-full h-full object-cover">
                                             @elseif($log->user)
@@ -273,7 +273,7 @@
 
             <div class="grid grid-cols-2 gap-3.5">
                 @forelse($latestCaptures as $capture)
-                    <div class="group relative rounded-2xl overflow-hidden bg-[#070b16] border border-slate-800 scanlines glass-card-hover cursor-pointer">
+                    <div class="group relative rounded-2xl overflow-hidden bg-[#090c21] border border-slate-800 scanlines glass-card-hover cursor-pointer">
                         @if($capture->captured_image)
                             <img src="{{ $capture->captured_image_url }}"
                                  alt="Camera Capture" 
@@ -281,18 +281,18 @@
                                  decoding="async"
                                  onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
                                  class="w-full h-32 object-cover group-hover:scale-105 transition duration-300">
-                            <div style="display: none;" class="w-full h-32 bg-[#070b16] flex flex-col items-center justify-center text-slate-600 text-xs p-3 text-center">
+                            <div style="display: none;" class="w-full h-32 bg-[#090c21] flex flex-col items-center justify-center text-slate-600 text-xs p-3 text-center">
                                 <i class="fa-solid fa-video-slash text-2xl mb-1 text-slate-700"></i>
                                 <span class="font-mono text-[10px]">No Snapshot</span>
                             </div>
                         @else
-                            <div class="w-full h-32 bg-[#070b16] flex flex-col items-center justify-center text-slate-600 text-xs p-3 text-center">
+                            <div class="w-full h-32 bg-[#090c21] flex flex-col items-center justify-center text-slate-600 text-xs p-3 text-center">
                                 <i class="fa-solid fa-video-slash text-2xl mb-1 text-slate-700"></i>
                                 <span class="font-mono text-[10px]">No Snapshot</span>
                             </div>
                         @endif
 
-                        <div class="absolute inset-x-0 bottom-0 p-2.5 bg-linear-to-t from-[#070b16] via-[#070b16]/90 to-transparent text-[11px] z-10">
+                        <div class="absolute inset-x-0 bottom-0 p-2.5 bg-linear-to-t from-[#090c21] via-[#090c21]/90 to-transparent text-[11px] z-10">
                             <p class="font-bold text-white truncate text-xs">{{ $capture->user ? $capture->user->full_name : 'Unauthorized Attempt' }}</p>
                             <p class="text-cyan-400 font-mono text-[10px]">{{ $capture->time }}</p>
                         </div>

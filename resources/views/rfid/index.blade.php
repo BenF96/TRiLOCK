@@ -20,7 +20,7 @@
             </div>
             
             <div class="flex items-center gap-3 w-full sm:w-auto">
-                <a href="{{ route('enroll.wizard') }}" class="px-4 py-2.5 bg-linear-to-r from-cyan-500 to-teal-500 hover:from-cyan-400 hover:to-teal-400 text-white font-bold rounded-xl text-xs shadow-lg shadow-cyan-500/20 transition flex items-center gap-2">
+                <a href="{{ route('enroll.wizard') }}" class="px-4 py-2.5 bg-linear-to-r from-vermillion-600 to-vermillion-500 hover:from-vermillion-700 hover:to-vermillion-600 text-white font-bold rounded-xl text-xs shadow-lg shadow-vermillion-600/20 transition flex items-center gap-2">
                     <i class="fa-solid fa-wand-magic-sparkles"></i> Enroll New Card
                 </a>
 
@@ -50,7 +50,7 @@
                         <tr class="hover:bg-slate-800/40 transition">
                             <td class="py-3.5 px-3">
                                 <div class="flex items-center gap-2.5">
-                                    <div class="w-8 h-8 rounded-lg bg-[#070b16] border border-cyan-500/30 flex items-center justify-center text-cyan-400 text-xs">
+                                    <div class="w-8 h-8 rounded-lg bg-[#090c21] border border-cyan-500/30 flex items-center justify-center text-cyan-400 text-xs">
                                         <i class="fa-solid fa-nfc-symbol"></i>
                                     </div>
                                     <div>

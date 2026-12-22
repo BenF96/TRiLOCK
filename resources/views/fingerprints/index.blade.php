@@ -50,7 +50,7 @@
                         <tr class="hover:bg-slate-800/40 transition">
                             <td class="py-3.5 px-3">
                                 <div class="flex items-center gap-2.5">
-                                    <div class="w-8 h-8 rounded-lg bg-[#070b16] border border-purple-500/30 flex items-center justify-center text-purple-400 text-xs">
+                                    <div class="w-8 h-8 rounded-lg bg-[#090c21] border border-purple-500/30 flex items-center justify-center text-purple-400 text-xs">
                                         <i class="fa-solid fa-fingerprint"></i>
                                     </div>
                                     <div>

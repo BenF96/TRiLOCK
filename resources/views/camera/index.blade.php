@@ -58,7 +58,7 @@
         @forelse($captures as $capture)
             <div class="group rounded-3xl glass-card border border-slate-800/80 overflow-hidden shadow-xl glass-card-hover flex flex-col justify-between">
                 
-                <div class="relative overflow-hidden cursor-pointer bg-[#070b14] scanlines"
+                <div class="relative overflow-hidden cursor-pointer bg-[#090c21] scanlines"
                      @click="modalOpen = true; activeImage = '{{ $capture->captured_image_url }}'; activeUser = '{{ $capture->user ? $capture->user->full_name : 'Unauthorized Person' }}'; activeType = '{{ strtoupper($capture->access_type) }}'; activeTime = '{{ $capture->date }} {{ $capture->time }}';">
                     
                     @if($capture->captured_image)
@@ -68,12 +68,12 @@
                              decoding="async"
                              onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';"
                              class="w-full h-52 object-cover group-hover:scale-105 transition duration-500">
-                        <div style="display: none;" class="w-full h-52 bg-[#070b14] flex flex-col items-center justify-center text-slate-600 text-xs p-4 text-center">
+                        <div style="display: none;" class="w-full h-52 bg-[#090c21] flex flex-col items-center justify-center text-slate-600 text-xs p-4 text-center">
                             <i class="fa-solid fa-video-slash text-3xl mb-2 text-slate-700"></i>
                             <span class="font-mono">Capture File Unavailable</span>
                         </div>
                     @else
-                        <div class="w-full h-52 bg-[#070b14] flex flex-col items-center justify-center text-slate-600 text-xs p-4 text-center">
+                        <div class="w-full h-52 bg-[#090c21] flex flex-col items-center justify-center text-slate-600 text-xs p-4 text-center">
                             <i class="fa-solid fa-video-slash text-3xl mb-2 text-slate-700"></i>
                             <span class="font-mono">Capture File Unavailable</span>
                         </div>
@@ -85,14 +85,14 @@
                         </span>
                     </div>
 
-                    <div class="absolute inset-0 bg-[#070b14]/50 opacity-0 group-hover:opacity-100 transition duration-300 flex items-center justify-center z-10 backdrop-blur-xs">
+                    <div class="absolute inset-0 bg-[#090c21]/50 opacity-0 group-hover:opacity-100 transition duration-300 flex items-center justify-center z-10 backdrop-blur-xs">
                         <span class="px-4 py-2 rounded-xl bg-cyan-500 text-white font-bold text-xs shadow-lg shadow-cyan-500/30 flex items-center gap-2">
                             <i class="fa-solid fa-expand"></i> Inspect Capture
                         </span>
                     </div>
                 </div>
 
-                <div class="p-4 space-y-1.5 bg-[#090e1a]/90 border-t border-slate-800/80">
+                <div class="p-4 space-y-1.5 bg-[#0c0f26]/90 border-t border-slate-800/80">
                     <p class="font-bold text-white text-sm truncate">
                         {{ $capture->user ? $capture->user->full_name : 'Unauthorized Person' }}
                     </p>
@@ -141,7 +141,7 @@
                 </button>
             </div>
 
-            <div class="rounded-2xl overflow-hidden bg-[#070b14] border border-slate-800/80 flex items-center justify-center scanlines relative p-2">
+            <div class="rounded-2xl overflow-hidden bg-[#090c21] border border-slate-800/80 flex items-center justify-center scanlines relative p-2">
                 <img :src="activeImage" alt="Fullscreen Image Preview" class="max-h-[60vh] w-auto object-contain rounded-xl">
             </div>
 

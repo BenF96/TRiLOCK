@@ -30,14 +30,14 @@
                     </div>
                 </div>
 
-                <div class="p-5 rounded-2xl bg-[#070b16] border border-slate-800/80 space-y-3.5">
+                <div class="p-5 rounded-2xl bg-[#090c21] border border-slate-800/80 space-y-3.5">
                     <h4 class="text-xs font-bold uppercase tracking-wider text-cyan-400 flex items-center gap-2">
                         <i class="fa-solid fa-microchip"></i> ESP32 Sensor & Peripheral Toggles
                     </h4>
 
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
                         <label class="flex items-center gap-3 cursor-pointer p-3 rounded-xl bg-slate-900/60 border border-slate-800/80 hover:border-cyan-500/40 transition">
-                            <input type="checkbox" name="auto_lock" value="1" {{ $settings->auto_lock ? 'checked' : '' }} class="w-4 h-4 rounded bg-[#070b16] border-slate-700 text-cyan-500 focus:ring-cyan-500">
+                            <input type="checkbox" name="auto_lock" value="1" {{ $settings->auto_lock ? 'checked' : '' }} class="w-4 h-4 rounded bg-[#090c21] border-slate-700 text-cyan-500 focus:ring-cyan-500">
                             <div>
                                 <span class="text-xs font-bold text-white block">Auto-Relock Mechanism</span>
                                 <span class="text-[11px] text-slate-400">Lock solenoid when the door limit switch detects the door closed again</span>
@@ -45,7 +45,7 @@
                         </label>
 
                         <label class="flex items-center gap-3 cursor-pointer p-3 rounded-xl bg-slate-900/60 border border-slate-800/80 hover:border-cyan-500/40 transition">
-                            <input type="checkbox" name="camera_enabled" value="1" {{ $settings->camera_enabled ? 'checked' : '' }} class="w-4 h-4 rounded bg-[#070b16] border-slate-700 text-cyan-500 focus:ring-cyan-500">
+                            <input type="checkbox" name="camera_enabled" value="1" {{ $settings->camera_enabled ? 'checked' : '' }} class="w-4 h-4 rounded bg-[#090c21] border-slate-700 text-cyan-500 focus:ring-cyan-500">
                             <div>
                                 <span class="text-xs font-bold text-white block">ESP32-CAM Snapshot</span>
                                 <span class="text-[11px] text-slate-400">Capture photo on every attempt</span>
@@ -53,7 +53,7 @@
                         </label>
 
                         <label class="flex items-center gap-3 cursor-pointer p-3 rounded-xl bg-slate-900/60 border border-slate-800/80 hover:border-cyan-500/40 transition">
-                            <input type="checkbox" name="capture_entry" value="1" {{ $settings->capture_entry ? 'checked' : '' }} class="w-4 h-4 rounded bg-[#070b16] border-slate-700 text-cyan-500 focus:ring-cyan-500">
+                            <input type="checkbox" name="capture_entry" value="1" {{ $settings->capture_entry ? 'checked' : '' }} class="w-4 h-4 rounded bg-[#090c21] border-slate-700 text-cyan-500 focus:ring-cyan-500">
                             <div>
                                 <span class="text-xs font-bold text-white block">Record Entry Captures</span>
                                 <span class="text-[11px] text-slate-400">Save visual photo to audit gallery</span>
@@ -61,7 +61,7 @@
                         </label>
 
                         <label class="flex items-center gap-3 cursor-pointer p-3 rounded-xl bg-slate-900/60 border border-slate-800/80 hover:border-cyan-500/40 transition">
-                            <input type="checkbox" name="buzzer_enabled" value="1" {{ $settings->buzzer_enabled ? 'checked' : '' }} class="w-4 h-4 rounded bg-[#070b16] border-slate-700 text-cyan-500 focus:ring-cyan-500">
+                            <input type="checkbox" name="buzzer_enabled" value="1" {{ $settings->buzzer_enabled ? 'checked' : '' }} class="w-4 h-4 rounded bg-[#090c21] border-slate-700 text-cyan-500 focus:ring-cyan-500">
                             <div>
                                 <span class="text-xs font-bold text-white block">Piezo Buzzer Alarm</span>
                                 <span class="text-[11px] text-slate-400">Audio beep on pass/fail/ajar</span>
@@ -71,7 +71,7 @@
                 </div>
 
                 <div class="flex justify-end pt-4 border-t border-slate-800/80">
-                    <button type="submit" class="px-6 py-2.5 bg-linear-to-r from-cyan-500 to-teal-500 hover:from-cyan-400 hover:to-teal-400 text-white font-bold rounded-xl text-xs shadow-lg shadow-cyan-500/20 transition transform active:scale-95 cursor-pointer">
+                    <button type="submit" class="px-6 py-2.5 bg-linear-to-r from-vermillion-600 to-vermillion-500 hover:from-vermillion-700 hover:to-vermillion-600 text-white font-bold rounded-xl text-xs shadow-lg shadow-vermillion-600/20 transition transform active:scale-95 cursor-pointer">
                         <i class="fa-solid fa-floppy-disk mr-1"></i> Save Hardware Settings
                     </button>
                 </div>
@@ -92,7 +92,7 @@
 
                 <div class="space-y-3">
                     @forelse($devices as $device)
-                        <div class="p-3.5 rounded-2xl bg-[#070b16] border border-slate-800/80 space-y-1.5"
+                        <div class="p-3.5 rounded-2xl bg-[#090c21] border border-slate-800/80 space-y-1.5"
                              x-data="{
                                  deviceId: {{ $device->id }},
                                  fallback: '{{ $device->isOnline() ? 'online' : 'offline' }}',
@@ -146,7 +146,7 @@
 
                 <div class="space-y-2 pt-1">
                     @forelse($backupFiles as $file)
-                        <div class="p-3 rounded-2xl bg-[#070b16] border border-slate-800/80 flex items-center justify-between gap-2">
+                        <div class="p-3 rounded-2xl bg-[#090c21] border border-slate-800/80 flex items-center justify-between gap-2">
                             <div class="min-w-0">
                                 <div class="text-[11px] font-mono text-slate-200 truncate">{{ $file['name'] }}</div>
                                 <div class="text-[10px] text-slate-500 font-mono">

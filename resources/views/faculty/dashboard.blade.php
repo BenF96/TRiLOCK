@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="h-full bg-[#070b14] text-slate-100 antialiased">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="h-full bg-[#090c21] text-slate-100 antialiased">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -14,17 +14,17 @@
 
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body class="min-h-full bg-[#070b14] text-slate-100 font-sans"
+<body class="min-h-full bg-[#090c21] text-slate-100 font-sans"
       x-data="facultyDoor(@js($doorStatus), @js($doorLive))">
 
     <div class="fixed top-0 left-1/4 w-150 h-75 bg-cyan-600/10 rounded-full blur-[140px] pointer-events-none -z-10"></div>
     <div class="fixed bottom-0 right-1/4 w-150 h-75 bg-blue-600/10 rounded-full blur-[140px] pointer-events-none -z-10"></div>
 
     <!-- Top bar -->
-    <header class="px-6 h-20 bg-[#090e1c]/80 border-b border-slate-800/80 flex items-center justify-between sticky top-0 z-30 backdrop-blur-xl">
+    <header class="px-6 h-20 bg-[#0c0f26]/80 border-b border-slate-800/80 flex items-center justify-between sticky top-0 z-30 backdrop-blur-xl">
         <div class="flex items-center gap-3">
             <div class="w-10 h-10 rounded-xl bg-linear-to-tr from-cyan-500 via-teal-500 to-blue-600 p-[1.5px]">
-                <div class="w-full h-full bg-[#0a1020] rounded-[10px] flex items-center justify-center text-cyan-400">
+                <div class="w-full h-full bg-[#0f142c] rounded-[10px] flex items-center justify-center text-cyan-400">
                     <i class="fa-solid fa-shield-halved"></i>
                 </div>
             </div>

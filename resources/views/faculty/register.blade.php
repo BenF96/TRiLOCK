@@ -6,7 +6,7 @@
 @section('subheading', 'Create a faculty account. An administrator must approve it before you can sign in.')
 
 @php
-    $input = 'w-full px-4 py-3 bg-[#070b16]/90 border border-slate-800 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition';
+    $input = 'w-full px-4 py-3 bg-[#090c21]/90 border border-slate-800 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition';
     $label = 'block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2';
 @endphp
 
@@ -53,7 +53,7 @@
         </div>
         <p class="text-[11px] text-slate-500 -mt-1">At least 8 characters, with letters and numbers.</p>
 
-        <button type="submit" class="w-full py-3.5 px-4 bg-linear-to-r from-cyan-500 via-teal-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-bold text-sm rounded-xl shadow-lg shadow-cyan-500/25 transition flex items-center justify-center gap-2 cursor-pointer">
+        <button type="submit" class="w-full py-3.5 px-4 bg-linear-to-r from-vermillion-600 to-vermillion-500 hover:from-vermillion-700 hover:to-vermillion-600 text-white font-bold text-sm rounded-xl shadow-lg shadow-vermillion-600/25 transition flex items-center justify-center gap-2 cursor-pointer">
             <span>Submit Registration</span>
             <i class="fa-solid fa-paper-plane text-xs"></i>
         </button>

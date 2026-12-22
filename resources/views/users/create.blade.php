@@ -70,7 +70,7 @@
             </div>
 
             <!-- Optional Initial Hardware Assignments -->
-            <div class="p-5 rounded-2xl bg-[#070b16] border border-slate-800 space-y-4">
+            <div class="p-5 rounded-2xl bg-[#090c21] border border-slate-800 space-y-4">
                 <h4 class="text-xs font-bold uppercase tracking-wider text-cyan-400 flex items-center gap-2">
                     <i class="fa-solid fa-key"></i> Hardware Access Tokens (Optional Initial Assignment)
                 </h4>
@@ -107,7 +107,7 @@
 
             <div class="flex items-center justify-end gap-3 pt-4 border-t border-slate-800/80">
                 <a href="{{ route('users.index') }}" class="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-semibold text-xs transition">Cancel</a>
-                <button type="submit" class="px-6 py-2.5 rounded-xl bg-linear-to-r from-cyan-500 to-teal-500 hover:from-cyan-400 hover:to-teal-400 text-white font-bold text-xs shadow-lg shadow-cyan-500/20 transition transform active:scale-95 cursor-pointer">
+                <button type="submit" class="px-6 py-2.5 rounded-xl bg-linear-to-r from-vermillion-600 to-vermillion-500 hover:from-vermillion-700 hover:to-vermillion-600 text-white font-bold text-xs shadow-lg shadow-vermillion-600/20 transition transform active:scale-95 cursor-pointer">
                     <i class="fa-solid fa-user-check mr-1"></i> Register User Record
                 </button>
             </div>

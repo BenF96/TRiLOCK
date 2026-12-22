@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" class="h-full bg-[#070b14] text-slate-100 antialiased selection:bg-cyan-500 selection:text-white">
+<html lang="en" class="h-full bg-[#090c21] text-slate-100 antialiased selection:bg-cyan-500 selection:text-white">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -14,19 +14,19 @@
     <!-- Compiled Tailwind CSS (replaces the cdn.tailwindcss.com runtime JIT script) -->
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 </head>
-<body class="h-full font-sans antialiased bg-[#070b14] text-slate-100 flex items-center justify-center p-4 relative overflow-hidden">
+<body class="h-full font-sans antialiased bg-[#090c21] text-slate-100 flex items-center justify-center p-4 relative overflow-hidden">
 
     <!-- Ambient Cyber Glows -->
     <div class="absolute -top-32 -left-32 w-96 h-96 bg-cyan-500/15 rounded-full blur-[120px] pointer-events-none"></div>
     <div class="absolute -bottom-32 -right-32 w-96 h-96 bg-blue-600/15 rounded-full blur-[120px] pointer-events-none"></div>
     <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-125 h-125 bg-indigo-500/5 rounded-full blur-[160px] pointer-events-none"></div>
 
-    <div class="w-full max-w-md p-8 sm:p-10 rounded-3xl bg-[#0b1222]/80 border border-slate-800/90 backdrop-blur-2xl shadow-2xl relative z-10">
+    <div class="w-full max-w-md p-8 sm:p-10 rounded-3xl bg-[#0f142c]/80 border border-slate-800/90 backdrop-blur-2xl shadow-2xl relative z-10">
         
         <!-- Header Branding -->
         <div class="text-center mb-8">
             <div class="relative w-16 h-16 rounded-2xl bg-linear-to-tr from-cyan-500 via-teal-500 to-blue-600 p-[1.5px] shadow-xl shadow-cyan-500/30 mx-auto mb-5">
-                <div class="w-full h-full bg-[#0a1020] rounded-[14px] flex items-center justify-center text-cyan-400">
+                <div class="w-full h-full bg-[#0f142c] rounded-[14px] flex items-center justify-center text-cyan-400">
                     <i class="fa-solid fa-shield-halved text-2xl"></i>
                 </div>
             </div>
@@ -68,7 +68,7 @@
                         <i class="fa-regular fa-envelope text-sm"></i>
                     </span>
                     <input type="email" name="email" id="email" value="{{ old('email') }}" placeholder="you@domain.com" required autofocus
-                           class="w-full pl-11 pr-4 py-3 bg-[#070b16]/90 border border-slate-800 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition">
+                           class="w-full pl-11 pr-4 py-3 bg-[#090c21]/90 border border-slate-800 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition">
                 </div>
             </div>
 
@@ -79,7 +79,7 @@
                         <i class="fa-solid fa-lock text-sm"></i>
                     </span>
                     <input type="password" name="password" id="password" placeholder="••••••••" required
-                           class="w-full pl-11 pr-11 py-3 bg-[#070b16]/90 border border-slate-800 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition">
+                           class="w-full pl-11 pr-11 py-3 bg-[#090c21]/90 border border-slate-800 rounded-xl text-white placeholder-slate-500 text-sm focus:outline-none focus:border-cyan-500 focus:ring-1 focus:ring-cyan-500 transition">
                     <button type="button" onclick="const i=document.getElementById('password'); const t=i.type==='password'?'text':'password'; i.type=t; this.querySelector('i').className = t==='password' ? 'fa-solid fa-eye text-sm' : 'fa-solid fa-eye-slash text-sm';"
                             class="absolute inset-y-0 right-0 flex items-center pr-4 text-slate-500 hover:text-cyan-400 transition cursor-pointer" tabindex="-1" aria-label="Show or hide password">
                         <i class="fa-solid fa-eye text-sm"></i>
@@ -89,13 +89,13 @@
 
             <div class="flex items-center justify-between text-xs text-slate-400">
                 <label class="flex items-center gap-2 cursor-pointer select-none">
-                    <input type="checkbox" name="remember" class="rounded bg-[#070b16] border-slate-800 text-cyan-500 focus:ring-cyan-500/30">
+                    <input type="checkbox" name="remember" class="rounded bg-[#090c21] border-slate-800 text-cyan-500 focus:ring-cyan-500/30">
                     <span class="text-slate-300">Remember Session</span>
                 </label>
                 <a href="{{ route('password.request') }}" class="text-cyan-400 hover:text-cyan-300 transition">Forgot password?</a>
             </div>
 
-            <button type="submit" class="w-full py-3.5 px-4 bg-linear-to-r from-cyan-500 via-teal-500 to-blue-600 hover:from-cyan-400 hover:to-blue-500 text-white font-bold text-sm rounded-xl shadow-lg shadow-cyan-500/25 transition duration-200 transform active:scale-98 flex items-center justify-center gap-2 cursor-pointer">
+            <button type="submit" class="w-full py-3.5 px-4 bg-linear-to-r from-vermillion-600 to-vermillion-500 hover:from-vermillion-700 hover:to-vermillion-600 text-white font-bold text-sm rounded-xl shadow-lg shadow-vermillion-600/25 transition duration-200 transform active:scale-98 flex items-center justify-center gap-2 cursor-pointer">
                 <span>Sign In</span>
                 <i class="fa-solid fa-arrow-right text-xs"></i>
             </button>

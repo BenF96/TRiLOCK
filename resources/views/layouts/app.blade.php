@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="h-full bg-[#070b14] text-slate-100 antialiased selection:bg-cyan-500 selection:text-white">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="h-full bg-[#090c21] text-slate-100 antialiased selection:bg-cyan-500 selection:text-white">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -26,7 +26,7 @@
 
     @stack('styles')
 </head>
-<body class="h-full bg-[#070b14] text-slate-100 font-sans" x-data="{ sidebarOpen: false }">
+<body class="h-full bg-[#090c21] text-slate-100 font-sans" x-data="{ sidebarOpen: false }">
 
     <!-- Ambient Glowing Background Lights -->
     <div class="fixed top-0 left-1/4 w-150 h-75 bg-cyan-600/10 rounded-full blur-[140px] pointer-events-none -z-10"></div>
@@ -42,14 +42,14 @@
 
         <!-- Sidebar Navigation -->
         <aside :class="sidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'"
-               class="fixed lg:sticky top-0 left-0 h-screen w-72 bg-[#090e1c]/95 lg:bg-[#090e1c]/80 backdrop-blur-2xl border-r border-slate-800/80 flex flex-col justify-between shrink-0 z-50 transition-transform duration-300 ease-out">
+               class="fixed lg:sticky top-0 left-0 h-screen w-72 bg-[#0c0f26]/95 lg:bg-[#0c0f26]/80 backdrop-blur-2xl border-r border-slate-800/80 flex flex-col justify-between shrink-0 z-50 transition-transform duration-300 ease-out">
             
             <div class="flex-1 flex flex-col overflow-hidden">
                 <!-- Brand Header -->
                 <div class="h-20 px-6 flex items-center justify-between border-b border-slate-800/80 bg-slate-950/40">
                     <a href="{{ route('dashboard') }}" class="flex items-center gap-3.5 group">
                         <div class="relative w-11 h-11 rounded-2xl bg-linear-to-tr from-cyan-500 via-teal-500 to-blue-600 p-[1.5px] shadow-lg shadow-cyan-500/20 group-hover:shadow-cyan-500/40 transition duration-300">
-                            <div class="w-full h-full bg-[#0a1020] rounded-[14px] flex items-center justify-center text-cyan-400 group-hover:scale-105 transition duration-300">
+                            <div class="w-full h-full bg-[#0f142c] rounded-[14px] flex items-center justify-center text-cyan-400 group-hover:scale-105 transition duration-300">
                                 <i class="fa-solid fa-shield-halved text-xl"></i>
                             </div>
                         </div>
@@ -143,7 +143,7 @@
             </div>
 
             <!-- User Footer Status Profile Card -->
-            <div class="p-4 border-t border-slate-800/80 bg-[#060a14]/80">
+            <div class="p-4 border-t border-slate-800/80 bg-[#06081b]/80">
                 <div class="flex items-center justify-between p-2 rounded-2xl bg-slate-900/60 border border-slate-800/60">
                     <a href="{{ route('profile') }}" class="flex items-center gap-3 min-w-0 group">
                         <div class="relative w-9 h-9 rounded-xl bg-slate-800 border border-cyan-500/30 flex items-center justify-center text-cyan-400 font-bold text-xs shrink-0 overflow-hidden group-hover:border-cyan-400 transition">
@@ -171,10 +171,10 @@
         </aside>
 
         <!-- Main Content Area -->
-        <main class="flex-1 flex flex-col min-w-0 bg-[#070b14] overflow-y-auto">
+        <main class="flex-1 flex flex-col min-w-0 bg-[#090c21] overflow-y-auto">
             
             <!-- Top Navbar -->
-            <header class="h-20 px-6 bg-[#090e1c]/80 border-b border-slate-800/80 flex items-center justify-between sticky top-0 z-30 backdrop-blur-xl">
+            <header class="h-20 px-6 bg-[#0c0f26]/80 border-b border-slate-800/80 flex items-center justify-between sticky top-0 z-30 backdrop-blur-xl">
                 <div class="flex items-center gap-4">
                     <!-- Mobile Hamburger Menu Button -->
                     <button @click="sidebarOpen = !sidebarOpen" class="lg:hidden p-2.5 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-white transition">
@@ -216,7 +216,7 @@
                     </div>
 
                     <!-- Quick Action: Launch Enrollment Wizard -->
-                    <a href="{{ route('enroll.wizard') }}" class="hidden md:inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-linear-to-r from-cyan-500 to-teal-500 hover:from-cyan-400 hover:to-teal-400 text-white font-bold text-xs shadow-lg shadow-cyan-500/20 transition transform active:scale-95">
+                    <a href="{{ route('enroll.wizard') }}" class="hidden md:inline-flex items-center gap-2 px-3.5 py-1.5 rounded-xl bg-linear-to-r from-vermillion-600 to-vermillion-500 hover:from-vermillion-700 hover:to-vermillion-600 text-white font-bold text-xs shadow-lg shadow-vermillion-600/20 transition transform active:scale-95">
                         <i class="fa-solid fa-plus-circle"></i>
                         <span>Enroll User</span>
                     </a>
@@ -293,7 +293,7 @@
             </div>
 
             <!-- Modern Minimalist Footer -->
-            <footer class="px-6 py-4 border-t border-slate-800/80 bg-[#080d1a]/60 text-xs text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-2">
+            <footer class="px-6 py-4 border-t border-slate-800/80 bg-[#0c0f26]/60 text-xs text-slate-500 flex flex-col sm:flex-row items-center justify-between gap-2">
                 <div class="flex items-center gap-2">
                     <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
                     <span>TRILOCK Access Control System &bull; ESP32-CAM Integration</span>
