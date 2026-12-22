@@ -71,8 +71,9 @@ class DoorStatusTest extends TestCase
         $this->heartbeat(['door_closed' => true, 'lock' => 'locked', 'ajar_alarm' => false]);
 
         $card = RfidCard::where('status', 'active')->first();
+        $card->update(['bypass_mfa' => true]);
         $this->postJson('/api/access', [
-            'auth_method' => 'rfid', 'card_uid' => $card->card_uid, 'device_id' => $this->main->id,
+            'auth_method' => 'rfid_bypass', 'card_uid' => $card->card_uid, 'device_id' => $this->main->id,
         ])->assertJson(['status' => 'granted']);
 
         $this->assertSame('unlocked', $this->dashboardStatus());

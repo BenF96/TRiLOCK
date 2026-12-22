@@ -175,6 +175,8 @@ class RfidBypassTest extends TestCase
 
     public function test_offline_bypass_grant_is_backfilled_as_bypass()
     {
+        $this->card->update(['bypass_mfa' => true]);
+
         $this->withHeader('X-Device-Token', config('trilock.device_api_key'))
             ->postJson('/api/access/offline-log', [
                 'device_id'   => \App\Models\Device::firstOrFail()->id,
@@ -184,5 +186,99 @@ class RfidBypassTest extends TestCase
             ])->assertOk();
 
         $this->assertSame('rfid_bypass_offline', AccessLog::latest('id')->value('authentication_method'));
+        $this->assertStringNotContainsString('WARNING', \App\Models\DoorLog::latest('id')->value('remarks'));
+    }
+
+    /** The retired single/two-factor methods must not grant - they skipped the bypass flag. */
+    public function test_retired_partial_factor_methods_never_grant()
+    {
+        $fp = \App\Models\Fingerprint::where('user_id', $this->card->user_id)->where('status', 'active')->first();
+
+        foreach ([
+            ['auth_method' => 'rfid', 'card_uid' => $this->card->card_uid],
+            ['auth_method' => 'fingerprint', 'fingerprint_id' => $fp?->fingerprint_id ?? 1],
+            ['auth_method' => 'pin', 'pin_code' => '1234'],
+            ['auth_method' => 'rfid_fingerprint', 'card_uid' => $this->card->card_uid, 'fingerprint_id' => $fp?->fingerprint_id ?? 1],
+        ] as $payload) {
+            $this->withHeader('X-Device-Token', config('trilock.device_api_key'))
+                ->postJson('/api/access', $payload)
+                ->assertStatus(403)
+                ->assertJson(['status' => 'denied', 'reason' => 'missing_factors']);
+        }
+
+        $this->assertFalse(AccessLog::where('access_type', 'entry')->exists());
+    }
+
+    public function test_offline_bypass_backfill_is_rejected_for_a_card_of_another_user()
+    {
+        $other = User::create([
+            'employee_student_id' => 'OTHER-001', 'first_name' => 'Other', 'last_name' => 'Person',
+            'name' => 'Other Person', 'email' => 'other.person@example.com',
+            'password' => bcrypt('x'), 'role' => 'student', 'status' => 'active',
+        ]);
+        $before = AccessLog::count();
+
+        $this->withHeader('X-Device-Token', config('trilock.device_api_key'))
+            ->postJson('/api/access/offline-log', [
+                'device_id'   => \App\Models\Device::firstOrFail()->id,
+                'user_id'     => $other->id,
+                'card_uid'    => $this->card->card_uid,
+                'auth_method' => 'rfid_bypass',
+            ])->assertStatus(422);
+
+        $this->assertSame($before, AccessLog::count());
+    }
+
+    public function test_offline_bypass_backfill_requires_the_card()
+    {
+        $this->withHeader('X-Device-Token', config('trilock.device_api_key'))
+            ->postJson('/api/access/offline-log', [
+                'device_id'   => \App\Models\Device::firstOrFail()->id,
+                'user_id'     => $this->card->user_id,
+                'auth_method' => 'rfid_bypass',
+            ])->assertStatus(422);
+    }
+
+    public function test_offline_bypass_backfill_for_a_since_revoked_card_is_recorded_and_flagged()
+    {
+        // Not a bypass card (any more) - the tap still happened, so it's kept, but flagged
+        $this->withHeader('X-Device-Token', config('trilock.device_api_key'))
+            ->postJson('/api/access/offline-log', [
+                'device_id'   => \App\Models\Device::firstOrFail()->id,
+                'user_id'     => $this->card->user_id,
+                'card_uid'    => $this->card->card_uid,
+                'auth_method' => 'rfid_bypass',
+            ])->assertOk();
+
+        $this->assertSame('rfid_bypass_offline', AccessLog::latest('id')->value('authentication_method'));
+        $this->assertStringContainsString('no longer an authorized bypass card', \App\Models\DoorLog::latest('id')->value('remarks'));
+    }
+
+    public function test_disabling_a_bypass_card_revokes_bypass_and_re_enabling_does_not_restore_it()
+    {
+        $this->card->update(['bypass_mfa' => true]);
+
+        $this->actingAs($this->admin)->patch(route('rfid.toggle-status', $this->card));
+        $this->assertSame('disabled', $this->card->fresh()->status);
+        $this->assertFalse($this->card->fresh()->bypass_mfa);
+
+        $this->actingAs($this->admin)->patch(route('rfid.toggle-status', $this->card));
+        $this->assertSame('active', $this->card->fresh()->status);
+        $this->assertFalse($this->card->fresh()->bypass_mfa);
+
+        $this->tapBypass($this->card->card_uid)->assertStatus(403)->assertJson(['reason' => 'bypass_not_authorized']);
+    }
+
+    public function test_assigning_a_replacement_card_revokes_bypass_on_the_old_one()
+    {
+        $this->card->update(['bypass_mfa' => true]);
+        $replacement = RfidCard::create(['card_uid' => '9A 8B 7C 6D', 'status' => 'active']);
+
+        $this->actingAs($this->admin)->post(route('rfid.assign', $replacement), ['user_id' => $this->card->user_id]);
+
+        $old = $this->card->fresh();
+        $this->assertSame('disabled', $old->status);
+        $this->assertFalse($old->bypass_mfa);
+        $this->assertFalse($replacement->fresh()->bypass_mfa);
     }
 }

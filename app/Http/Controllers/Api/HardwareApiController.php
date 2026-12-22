@@ -138,39 +138,16 @@ class HardwareApiController extends Controller
             if ($cardUid) {
                 $user = RfidCard::with('user')->where('card_uid', $cardUid)->where('status', 'active')->first()?->user;
             }
-        } elseif ($authMethod === 'rfid') {
-            $rfid = $cardUid ? RfidCard::with('user')->where('card_uid', $cardUid)->where('status', 'active')->first() : null;
-            $user = $rfid?->user;
-            $denialReason = !$user ? 'rfid_not_recognized' : ($user->status !== 'active' ? 'user_inactive' : null);
-        } elseif ($authMethod === 'fingerprint') {
-            $fp = $fpId ? Fingerprint::with('user')->where('fingerprint_id', $fpId)->where('status', 'active')->first() : null;
-            $user = $fp?->user;
-            $denialReason = !$user ? 'fingerprint_not_recognized' : ($user->status !== 'active' ? 'user_inactive' : null);
-        } elseif ($authMethod === 'pin') {
-            if ($pinCode) {
-                foreach (AccessPin::where('status', 'active')->with('user')->get() as $pin) {
-                    if (Hash::check($pinCode, $pin->pin_code)) {
-                        $user = $pin->user;
-                        break;
-                    }
-                }
-            }
-            $denialReason = !$user ? 'pin_incorrect' : ($user->status !== 'active' ? 'user_inactive' : null);
-        } elseif ($authMethod === 'rfid_fingerprint') {
-            $rfid = $cardUid ? RfidCard::with('user')->where('card_uid', $cardUid)->where('status', 'active')->first() : null;
-            $fp   = $fpId ? Fingerprint::where('fingerprint_id', $fpId)->where('status', 'active')->first() : null;
-            $user = $rfid?->user;
-            if (!$user) {
-                $denialReason = 'rfid_not_recognized';
-            } elseif (!$fp) {
-                $denialReason = 'fingerprint_not_recognized';
-            } elseif ($fp->user_id !== $rfid->user_id) {
-                $denialReason = 'credential_mismatch';
-            } elseif ($user->status !== 'active') {
-                $denialReason = 'user_inactive';
-            }
         } else {
+            // Anything else - including the retired single/two-factor methods (rfid,
+            // fingerprint, pin, rfid_fingerprint) - is denied. Those used to grant on fewer
+            // than three factors, which let a device token skip fingerprint + PIN for ANY
+            // active card and made the admin bypass flag (above) meaningless. The only
+            // grants are the full combo or an admin-flagged bypass card.
             $denialReason = 'missing_factors';
+            if ($cardUid) {
+                $user = RfidCard::with('user')->where('card_uid', $cardUid)->where('status', 'active')->first()?->user;
+            }
         }
 
         if ($denialReason === null) {
@@ -259,6 +236,41 @@ class HardwareApiController extends Controller
             'auth_method'    => 'nullable|string|in:multi_factor,rfid_bypass',
         ]);
 
+        // A bypass backfill must name the card that was tapped, and that card must belong
+        // to the user it claims - otherwise a device token could write "bypass" entries for
+        // anyone into the audit trail. Dropped with a 422 (the lock discards rejected queue
+        // entries). The card may legitimately have been revoked between the offline tap
+        // and this backfill (the lock was offline and missed the sync), so a card that is
+        // the user's but no longer an active bypass card is still recorded, flagged.
+        $bypassFlag = null;
+        if (empty($validated['denial_reason']) && ($validated['auth_method'] ?? null) === 'rfid_bypass') {
+            $bypassCard = !empty($validated['card_uid'])
+                ? RfidCard::where('card_uid', RfidCard::normalizeUid($validated['card_uid']))->first()
+                : null;
+
+            if (!$bypassCard || $bypassCard->user_id !== (int) $validated['user_id']) {
+                Log::warning('Rejected offline bypass backfill: card does not belong to the claimed user', [
+                    'device_id' => $validated['device_id'],
+                    'user_id'   => $validated['user_id'],
+                    'card_uid'  => $validated['card_uid'] ?? null,
+                ]);
+
+                return response()->json([
+                    'status'  => 'error',
+                    'message' => 'Offline bypass event rejected: card does not belong to this user.',
+                ], 422);
+            }
+
+            if (!$bypassCard->bypass_mfa || $bypassCard->status !== 'active') {
+                $bypassFlag = ' [WARNING: card was no longer an authorized bypass card when this synced - revoked while the lock was offline?]';
+                Log::warning('Offline bypass backfill for a card that is no longer an authorized bypass card', [
+                    'device_id' => $validated['device_id'],
+                    'user_id'   => $validated['user_id'],
+                    'card_uid'  => $bypassCard->card_uid,
+                ]);
+            }
+        }
+
         $user = !empty($validated['user_id']) ? User::find($validated['user_id']) : null;
 
         $this->touchDevice($validated['device_id']);
@@ -314,7 +326,8 @@ class HardwareApiController extends Controller
             'closed_at' => null,
             'locked_at' => null,
             'remarks'   => "ESP32 API: Backfilled OFFLINE " . ($isBypass ? 'BYPASS card' : 'multi_factor') . " access for {$user->full_name} " .
-                            "(granted on-device from cached credentials while server was unreachable; no photo captured)",
+                            "(granted on-device from cached credentials while server was unreachable; no photo captured)" .
+                            ($bypassFlag ?? ''),
         ]);
 
         return response()->json([

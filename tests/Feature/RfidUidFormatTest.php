@@ -31,12 +31,12 @@ class RfidUidFormatTest extends TestCase
     public function test_card_saved_without_spaces_is_recognised_at_the_door()
     {
         $user = User::where('role', '!=', 'admin')->first() ?? User::first();
-        RfidCard::create(['user_id' => $user->id, 'card_uid' => 'de:ad:be:ef', 'status' => 'active']);
+        RfidCard::create(['user_id' => $user->id, 'card_uid' => 'de:ad:be:ef', 'status' => 'active', 'bypass_mfa' => true]);
 
         $this->assertDatabaseHas('rfid_cards', ['card_uid' => 'DE AD BE EF']);
 
         // The lock sends the spaced form
-        $this->postJson('/api/access', ['auth_method' => 'rfid', 'card_uid' => 'DE AD BE EF'])
+        $this->postJson('/api/access', ['auth_method' => 'rfid_bypass', 'card_uid' => 'DE AD BE EF'])
             ->assertJson(['status' => 'granted']);
     }
 

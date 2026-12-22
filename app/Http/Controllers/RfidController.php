@@ -65,10 +65,11 @@ class RfidController extends Controller
             'user_id' => 'required|exists:users,id',
         ]);
 
-        // Disable existing active cards for this user if replacing lost card
+        // Disable existing active cards for this user if replacing lost card. Their bypass
+        // flag goes too - re-enabling an old card must not quietly bring bypass back.
         RfidCard::where('user_id', $validated['user_id'])
             ->where('id', '!=', $card->id)
-            ->update(['status' => 'disabled']);
+            ->update(['status' => 'disabled', 'bypass_mfa' => false]);
 
         $card->update([
             'user_id' => $validated['user_id'],
@@ -87,6 +88,12 @@ class RfidController extends Controller
     public function toggleStatus(RfidCard $card)
     {
         $card->status = ($card->status === 'active') ? 'disabled' : 'active';
+        // Disabling revokes bypass, as markLost() does. Re-enabling restores the card at
+        // full 3-factor verification - bypass has to be re-granted on the RFID Bypass page,
+        // where the admin-set limit is checked.
+        if ($card->status !== 'active') {
+            $card->bypass_mfa = false;
+        }
         $card->save();
 
         UserController::notifyDevicesToSync();

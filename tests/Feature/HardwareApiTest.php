@@ -40,19 +40,21 @@ class HardwareApiTest extends TestCase
             ]);
     }
 
-    public function test_rfid_access_granted_api()
+    public function test_rfid_alone_is_denied_for_an_ordinary_card()
     {
         $card = RfidCard::where('status', 'active')->first();
 
+        // RFID-only grants exist solely for admin-flagged bypass cards (rfid_bypass)
         $response = $this->postJson('/api/access', [
             'auth_method' => 'rfid',
             'access_type' => 'entry',
             'card_uid' => $card->card_uid,
         ]);
 
-        $response->assertStatus(200)
+        $response->assertStatus(403)
             ->assertJson([
-                'status' => 'granted',
+                'status' => 'denied',
+                'reason' => 'missing_factors',
             ]);
     }
 
