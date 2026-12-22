@@ -55,4 +55,16 @@ return Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+        // Expired session / stale page (CSRF 419): instead of a bare "Page Expired" error,
+        // go back with a message - or to sign-in if the session itself is gone.
+        $exceptions->render(function (\Symfony\Component\HttpKernel\Exception\HttpException $e, Request $request) {
+            if ($e->getStatusCode() !== 419 || $request->expectsJson() || $request->is('api/*')) {
+                return null;
+            }
+
+            return $request->user()
+                ? back()->with('error', 'This page had expired, so nothing was done. Please try again.')
+                : redirect()->route('login')->withErrors(['email' => 'Your session expired. Please sign in again.']);
+        });
     })->create();

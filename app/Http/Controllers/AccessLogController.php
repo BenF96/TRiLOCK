@@ -9,6 +9,9 @@ class AccessLogController extends Controller
 {
     public function index(Request $request)
     {
+        // Remote unlocks the lock never picked up stop showing as pending
+        \App\Support\RemoteUnlock::expireStale();
+
         $logs = $this->filteredQuery($request)
             ->with(['user', 'device'])
             ->orderBy('created_at', 'desc')

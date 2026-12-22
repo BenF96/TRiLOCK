@@ -492,6 +492,11 @@ class HardwareApiController extends Controller
             default  => null,
         };
 
+        // The lock now has the remote unlock - only now does the access log call it done
+        if (($pendingCmd['command'] ?? null) === 'unlock' && !empty($pendingCmd['access_log_id'])) {
+            \App\Support\RemoteUnlock::markDelivered($pendingCmd['access_log_id'], $device, 'heartbeat');
+        }
+
         return response()->json([
             'status'                  => 'ok',
             'device'                  => $device ? $device->device_name : null,

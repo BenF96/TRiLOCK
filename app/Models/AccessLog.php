@@ -59,6 +59,7 @@ class AccessLog extends Model
         'date',
         'time',
         'device_id',
+        'remote_ip', // where a remote (admin/faculty) unlock was requested from
     ];
 
     public function user()

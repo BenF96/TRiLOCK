@@ -5,57 +5,51 @@ namespace App\Http\Controllers\Faculty;
 use App\Http\Controllers\Controller;
 use App\Models\AccessLog;
 use App\Models\Device;
-use App\Models\DoorLog;
 use App\Services\DoorCommandService;
 use App\Support\DoorState;
+use App\Support\RemoteUnlock;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 
 /**
- * Faculty dashboard: live door status and a manual (remote) unlock button.
+ * Faculty dashboard: live status of each door and a manual (remote) unlock button.
  *
  * Faculty can only unlock - the lock relocks itself off its door limit switch, and
  * locking, device management and logs stay with the admin console. Every unlock is
- * written to the door and access logs under the faculty member's name.
+ * written to the access log under the faculty member's name (with the IP it came from),
+ * as 'pending' until the lock actually receives it - see RemoteUnlock.
  */
 class FacultyDashboardController extends Controller
 {
     public function index()
     {
-        $user = Auth::user();
-        $mainControllers = Device::where('device_type', 'esp32_main')->orderBy('device_name')->get();
+        RemoteUnlock::expireStale();
 
-        $myUnlocks = AccessLog::with('device')
-            ->where('user_id', $user->id)
-            ->where('authentication_method', 'manual_remote')
-            ->orderByDesc('created_at')
-            ->limit(10)
-            ->get();
+        $mainControllers = Device::where('device_type', 'esp32_main')->orderBy('device_name')->get();
+        $myUnlocks = $this->myUnlocks(10);
 
         return view('faculty.dashboard', [
             'mainControllers' => $mainControllers,
+            'devices'         => $this->deviceStates($mainControllers),
             'myUnlocks'       => $myUnlocks,
-            'doorStatus'      => DoorState::current(),
-            'doorLive'        => $mainControllers->contains(fn (Device $d) => $d->isOnline()),
+            'lastUnlock'      => $myUnlocks->first() ? $this->unlockRow($myUnlocks->first()) : null,
         ]);
     }
 
     /**
-     * Door status for the dashboard's poller. Deliberately narrower than the admin
+     * Status for the dashboard's poller. Deliberately narrower than the admin
      * /dashboard/status endpoint: no device IPs or other users' access.
      */
     public function status()
     {
-        $mainControllers = Device::where('device_type', 'esp32_main')->get();
+        RemoteUnlock::expireStale();
+
+        $mainControllers = Device::where('device_type', 'esp32_main')->orderBy('device_name')->get();
+        $last = $this->myUnlocks(1)->first();
 
         return response()->json([
-            'door_status' => DoorState::current(),
-            'door_live'   => $mainControllers->contains(fn (Device $d) => $d->isOnline()),
-            'devices'     => $mainControllers->map(fn (Device $d) => [
-                'id'     => $d->id,
-                'name'   => $d->device_name,
-                'status' => $d->isOnline() ? 'online' : 'offline',
-            ])->values(),
+            'devices'     => $this->deviceStates($mainControllers),
+            'last_unlock' => $last ? $this->unlockRow($last) : null,
         ]);
     }
 
@@ -83,34 +77,66 @@ class FacultyDashboardController extends Controller
             return back()->with('error', 'Select which door to unlock.');
         }
 
-        DoorLog::create([
-            'status'    => 'unlocked',
-            'opened_at' => now(),
-            'closed_at' => null,
-            'locked_at' => null,
-            'remarks'   => "Manual unlock requested by Faculty {$user->name} ({$device->device_name})",
-        ]);
+        // An offline lock would only get the unlock if it checked in within a minute -
+        // and an unlock landing later, with nobody at the door, is worse than none.
+        if (!$device->isOnline()) {
+            return back()->with('error', "{$device->device_name} is offline, so the unlock was not sent. Try again once it is back online.");
+        }
 
-        AccessLog::create([
+        // An administrator's lock that hasn't reached the door yet wins over a faculty unlock
+        if ($doors->pendingCommand($device) === 'lock') {
+            return back()->with('error', "An administrator just locked {$device->device_name}. Try again in a minute.");
+        }
+
+        $log = AccessLog::create([
             'user_id'               => $user->id,
             'authentication_method' => 'manual_remote',
             'access_type'           => 'entry',
             'captured_image'        => null,
-            'door_status'           => 'unlocked',
+            'door_status'           => RemoteUnlock::PENDING,
             'date'                  => now()->toDateString(),
             'time'                  => now()->toTimeString(),
             'device_id'             => $device->id,
+            'remote_ip'             => $request->ip(),
         ]);
 
-        $result = $doors->unlock($device);
+        $result = $doors->unlock($device, $log);
 
-        if ($result['success'] && empty($result['queued'])) {
+        if (empty($result['queued'])) {
             return back()->with('success', "{$device->device_name} unlocked. It relocks automatically once the door is opened and closed again.");
         }
-        if ($result['success']) {
-            return back()->with('success', 'Unlock sent. The lock picks it up on its next check-in (within ~30s).');
-        }
 
-        return back()->with('warning', "Unlock logged, but the lock could not be reached: {$result['error']}.");
+        return back()->with('success', "Unlock sent to {$device->device_name}. It unlocks at the lock's next check-in (within ~30s) - the status below confirms it. If the lock doesn't check in within a minute, the unlock is cancelled.");
+    }
+
+    private function myUnlocks(int $limit)
+    {
+        return AccessLog::with('device')
+            ->where('user_id', Auth::id())
+            ->where('authentication_method', 'manual_remote')
+            ->orderByDesc('id')
+            ->limit($limit)
+            ->get();
+    }
+
+    private function unlockRow(AccessLog $log): array
+    {
+        return [
+            'id'     => $log->id,
+            'door'   => $log->device?->device_name,
+            'state'  => $log->door_status,
+            'label'  => RemoteUnlock::label($log->door_status),
+            'at'     => $log->created_at?->format('H:i:s'),
+        ];
+    }
+
+    private function deviceStates($mainControllers): array
+    {
+        return $mainControllers->map(fn (Device $d) => [
+            'id'          => $d->id,
+            'name'        => $d->device_name,
+            'status'      => $d->isOnline() ? 'online' : 'offline',
+            'door_status' => DoorState::statusFor($d->id), // null = not reported yet
+        ])->values()->all();
     }
 }

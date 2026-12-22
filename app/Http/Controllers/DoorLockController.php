@@ -14,6 +14,9 @@ class DoorLockController extends Controller
 {
     public function index()
     {
+        // Remote unlocks the lock never picked up stop showing as pending
+        \App\Support\RemoteUnlock::expireStale();
+
         $latestDoorLog = DoorLog::latest()->first();
         $doorLogs      = DoorLog::orderBy('created_at', 'desc')->paginate(15);
         $settings      = Setting::getSettings();
@@ -57,42 +60,36 @@ class DoorLockController extends Controller
             return back()->with('error', 'Select which registered device to unlock.');
         }
 
-        // Record the admin-initiated remote unlock action
-        DoorLog::create([
-            'status'    => 'unlocked',
-            'opened_at' => now(),
-            'closed_at' => null,
-            'locked_at' => null,
-            'remarks'   => $device
-                ? "Remote unlock requested by Admin {$user->name} ({$device->device_name})"
-                : "Remote unlock requested by Admin {$user->name}",
-        ]);
+        if (!$device) {
+            // No controller registered - nothing to send the unlock to
+            return back()->with('error', 'No door controller is registered yet. Add one under Devices first.');
+        }
 
-        AccessLog::create([
+        // Logged as pending: it only counts as unlocked once the lock receives it (direct
+        // push or heartbeat handover) - see RemoteUnlock. The door_logs row is written then.
+        $log = AccessLog::create([
             'user_id'               => $user->id,
             'authentication_method' => 'manual_remote',
             'access_type'           => 'entry',
             'captured_image'        => null,
-            'door_status'           => 'unlocked',
+            'door_status'           => \App\Support\RemoteUnlock::PENDING,
             'date'                  => now()->toDateString(),
             'time'                  => now()->toTimeString(),
-            'device_id'             => $device?->id,
+            'device_id'             => $device->id,
+            'remote_ip'             => $request->ip(),
         ]);
 
         // Signal the physical ESP32 hardware to fire the solenoid.
-        // The ESP32 main controller runs a tiny HTTP server on port 8080.
-        $signalResult = app(DoorCommandService::class)->unlock($device);
+        $signalResult = app(DoorCommandService::class)->unlock($device, $log);
 
-        if ($signalResult['success'] && empty($signalResult['queued'])) {
+        if (empty($signalResult['queued'])) {
             return back()->with('success', 'Door unlocked remotely. It relocks automatically once the door is opened and closed again.');
         }
-        if ($signalResult['success']) {
-            // Not confirmed yet - the lock picks it up on its next check-in
-            return back()->with('success', 'Unlock sent. The lock picks it up on its next check-in (within ~30s); the status updates when it does.');
+        if (!$device->isOnline()) {
+            return back()->with('warning', "{$device->device_name} is offline. The unlock is cancelled unless the lock checks in within a minute - the access log shows whether it was delivered.");
         }
 
-        // Still logged — but warn the admin the hardware may not have responded
-        return back()->with('warning', "Unlock logged, but could not reach the ESP32 hardware: {$signalResult['error']}. Verify the device is online.");
+        return back()->with('success', 'Unlock sent. The lock picks it up on its next check-in (within ~30s); the status updates when it does.');
     }
 
     public function lock(Request $request)
@@ -127,13 +124,10 @@ class DoorLockController extends Controller
 
         $signalResult = app(DoorCommandService::class)->lock($device);
 
-        if ($signalResult['success'] && empty($signalResult['queued'])) {
+        if (empty($signalResult['queued'])) {
             return back()->with('success', 'Door locked remotely.');
         }
-        if ($signalResult['success']) {
-            return back()->with('success', 'Lock sent. The lock picks it up on its next check-in (within ~30s); the status updates when it does.');
-        }
 
-        return back()->with('warning', "Lock logged, but could not reach the ESP32 hardware: {$signalResult['error']}. Verify the device is online.");
+        return back()->with('success', 'Lock sent. The lock picks it up on its next check-in (within ~30s); the status updates when it does.');
     }
 }

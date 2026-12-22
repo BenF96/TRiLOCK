@@ -37,7 +37,7 @@
                     <option value="pin" {{ request('auth_method') == 'pin' ? 'selected' : '' }}>Keypad PIN Code</option>
                     <option value="rfid_fingerprint" {{ request('auth_method') == 'rfid_fingerprint' ? 'selected' : '' }}>Dual Auth (RFID + FP)</option>
                     <option value="unauthorized" {{ request('auth_method') == 'unauthorized' ? 'selected' : '' }}>Unauthorized Attempt</option>
-                    <option value="manual_remote" {{ request('auth_method') == 'manual_remote' ? 'selected' : '' }}>Admin Remote Unlock</option>
+                    <option value="manual_remote" {{ request('auth_method') == 'manual_remote' ? 'selected' : '' }}>Remote Unlock (Admin / Faculty)</option>
                 </select>
             </div>
 
@@ -173,9 +173,14 @@
                                 <div class="text-slate-400 text-[11px]">{{ $log->time }}</div>
                             </td>
                             <td class="py-3.5 px-3">
-                                <span class="font-mono text-xs font-bold uppercase {{ $log->door_status === 'unlocked' ? 'text-emerald-400' : 'text-slate-400' }}">
-                                    {{ ucfirst($log->door_status) }}
+                                <span class="font-mono text-xs font-bold uppercase {{ match ($log->door_status) { 'unlocked' => 'text-emerald-400', 'pending' => 'text-amber-400', 'not_delivered' => 'text-rose-400', default => 'text-slate-400' } }}">
+                                    {{ \App\Support\RemoteUnlock::label($log->door_status) }}
                                 </span>
+                                @if($log->authentication_method === 'manual_remote')
+                                    <div class="text-[10px] text-slate-500 font-mono mt-0.5">
+                                        Remote{{ $log->user ? ' · ' . ucfirst($log->user->role) : '' }}{{ $log->remote_ip ? ' · IP ' . $log->remote_ip : '' }}
+                                    </div>
+                                @endif
                             </td>
                             <td class="py-3.5 px-3 text-right">
                                 <form method="POST" action="{{ route('logs.destroy', $log) }}" class="inline"

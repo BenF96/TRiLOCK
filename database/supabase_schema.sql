@@ -108,6 +108,7 @@ CREATE TABLE IF NOT EXISTS public.access_logs (
     date DATE NOT NULL DEFAULT CURRENT_DATE,
     time TIME NOT NULL DEFAULT CURRENT_TIME,
     device_id BIGINT REFERENCES public.devices(id) ON DELETE SET NULL,
+    remote_ip VARCHAR(45), -- where a remote (admin/faculty) unlock was requested from
     created_at TIMESTAMP(0) DEFAULT (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Singapore'),
     updated_at TIMESTAMP(0) DEFAULT (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Singapore')
 );

@@ -2,8 +2,10 @@
 
 namespace App\Services;
 
+use App\Models\AccessLog;
 use App\Models\Device;
 use App\Support\DoorState;
+use App\Support\RemoteUnlock;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -17,15 +19,33 @@ use Illuminate\Support\Facades\Log;
  * heartbeat doesn't execute the same command twice.
  *
  * Shared by the admin Door page and the faculty dashboard.
+ *
+ * A queued command lives COMMAND_TTL seconds - the lock heartbeats every 30s, so an online
+ * lock gets it in time. It is deliberately short: an unlock arriving minutes later, with
+ * nobody at the door, is worse than one that never arrives. An unlock tied to an access
+ * log entry has that entry finalised by RemoteUnlock when it is delivered or dropped.
  */
 class DoorCommandService
 {
+    public const COMMAND_TTL = 60;
+
     /**
      * @return array{success: bool, error: ?string, queued?: bool}
      */
-    public function unlock(?Device $device): array
+    public function unlock(?Device $device, ?AccessLog $log = null): array
     {
-        return $this->send($device, 'unlock');
+        return $this->send($device, 'unlock', $log);
+    }
+
+    /** The command still waiting for this lock's next heartbeat, if any ('lock'|'unlock'). */
+    public function pendingCommand(Device $device): ?string
+    {
+        return Cache::get(self::key($device->id))['command'] ?? null;
+    }
+
+    public static function key(int $deviceId): string
+    {
+        return "trilock_pending_command_{$deviceId}";
     }
 
     /**
@@ -36,18 +56,26 @@ class DoorCommandService
         return $this->send($device, 'lock');
     }
 
-    private function send(?Device $device, string $command): array
+    private function send(?Device $device, string $command, ?AccessLog $log = null): array
     {
         if (!$device) {
             return ['success' => true, 'error' => null, 'queued' => false];
         }
 
+        // A newer command replaces one still waiting: record the replaced unlock as
+        // never delivered instead of letting it vanish.
+        $replaced = Cache::get(self::key($device->id));
+        if (($replaced['access_log_id'] ?? null) && $replaced['access_log_id'] !== $log?->id) {
+            RemoteUnlock::markNotDelivered($replaced['access_log_id']);
+        }
+
         // 1. Queue command, keyed to this specific device, for cloud / NAT-isolated ESP32
         //    polling via /api/heartbeat (works over the Internet, no inbound port needed).
-        Cache::put("trilock_pending_command_{$device->id}", [
-            'command'   => $command,
-            'queued_at' => now()->toDateTimeString(),
-        ], 60);
+        Cache::put(self::key($device->id), array_filter([
+            'command'       => $command,
+            'queued_at'     => now()->toDateTimeString(),
+            'access_log_id' => $log?->id,
+        ]), self::COMMAND_TTL);
 
         // 2. Also attempt direct LAN push if this device's IP is reachable
         if (!$device->ip_address) {
@@ -65,11 +93,14 @@ class DoorCommandService
             if ($response->successful()) {
                 // Delivered directly - drop the queued copy so the next heartbeat doesn't
                 // execute the same command a second time.
-                Cache::forget("trilock_pending_command_{$device->id}");
+                Cache::forget(self::key($device->id));
                 // The lock confirmed it
                 $command === 'unlock'
                     ? DoorState::markUnlocked($device->id)
                     : DoorState::markLocked($device->id);
+                if ($log) {
+                    RemoteUnlock::markDelivered($log->id, $device, 'direct LAN');
+                }
                 Log::info("ESP32 direct {$command} signal sent successfully to {$url}", [
                     'device_id' => $device->id,
                 ]);

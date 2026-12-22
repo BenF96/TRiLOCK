@@ -91,25 +91,35 @@ final class DoorState
     }
 
     /**
+     * One door's status: left_open | opened | unlocked | locked, or null if that lock
+     * hasn't reported a snapshot yet.
+     */
+    public static function statusFor(int $deviceId): ?string
+    {
+        $state = self::get($deviceId);
+        if (!$state) {
+            return null;
+        }
+
+        return match (true) {
+            $state['alarm']               => 'left_open',
+            $state['door'] === 'open'     => 'opened',
+            $state['lock'] === 'unlocked' => 'unlocked',
+            default                       => 'locked',
+        };
+    }
+
+    /**
      * Single status for the dashboard widgets: left_open | opened | unlocked | locked.
-     * Uses the most recently seen main controller.
+     * Uses the most recently seen main controller - with several doors, use statusFor().
      */
     public static function current(): string
     {
         $deviceId = Device::where('device_type', 'esp32_main')->orderByDesc('last_seen')->value('id');
-        $state = $deviceId ? self::get($deviceId) : null;
 
-        if (!$state) {
-            // Nothing reported since the server started tracking live state (e.g. older
-            // firmware) - fall back to the last event.
-            return DoorLog::latest('id')->value('status') ?? 'locked';
-        }
-
-        return match (true) {
-            $state['alarm']              => 'left_open',
-            $state['door'] === 'open'    => 'opened',
-            $state['lock'] === 'unlocked' => 'unlocked',
-            default                      => 'locked',
-        };
+        // Nothing reported since the server started tracking live state (e.g. older
+        // firmware) - fall back to the last event.
+        return ($deviceId ? self::statusFor($deviceId) : null)
+            ?? DoorLog::latest('id')->value('status') ?? 'locked';
     }
 }

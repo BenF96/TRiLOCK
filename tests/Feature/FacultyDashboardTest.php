@@ -6,7 +6,10 @@ use App\Models\AccessLog;
 use App\Models\Device;
 use App\Models\DoorLog;
 use App\Models\User;
+use App\Support\DoorState;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -166,11 +169,17 @@ class FacultyDashboardTest extends TestCase
 
         $this->actingAs($user)->getJson('/faculty/status')
             ->assertOk()
-            ->assertJsonStructure(['door_status', 'door_live', 'devices' => [['id', 'name', 'status']]])
+            ->assertJsonStructure(['devices' => [['id', 'name', 'status', 'door_status']], 'last_unlock'])
             ->assertJsonMissingPath('devices.0.ip_address');
     }
 
-    public function test_faculty_unlock_queues_command_and_is_logged()
+    private function heartbeat(Device $device): void
+    {
+        $this->withHeader('X-Device-Token', config('trilock.device_api_key'))
+            ->postJson('/api/heartbeat', ['device_id' => $device->id])->assertOk();
+    }
+
+    public function test_queued_unlock_is_pending_until_the_lock_picks_it_up()
     {
         $device = $this->mainController();
         $user = $this->faculty();
@@ -184,8 +193,83 @@ class FacultyDashboardTest extends TestCase
         $this->assertSame($user->id, $log->user_id);
         $this->assertSame('manual_remote', $log->authentication_method);
         $this->assertSame($device->id, $log->device_id);
+        $this->assertSame('pending', $log->door_status);
+        $this->assertSame('127.0.0.1', $log->remote_ip);
+        $this->assertSame(0, DoorLog::where('status', 'unlocked')->count()); // nothing happened yet
 
-        $this->assertStringContainsString('Faculty Ada Lovelace', DoorLog::latest('id')->first()->remarks);
+        $this->heartbeat($device); // the lock checks in and receives the unlock
+
+        $this->assertSame('unlocked', $log->fresh()->door_status);
+        $remarks = DoorLog::where('status', 'unlocked')->latest('id')->value('remarks');
+        $this->assertStringContainsString('Faculty Ada Lovelace', $remarks);
+        $this->assertStringContainsString('IP 127.0.0.1', $remarks);
+        $this->actingAs($user)->getJson('/faculty/status')->assertJsonPath('last_unlock.state', 'unlocked');
+    }
+
+    public function test_unlock_the_lock_never_picks_up_is_marked_not_delivered()
+    {
+        $this->mainController();
+        $user = $this->faculty();
+        $this->actingAs($user)->post('/faculty/unlock')->assertSessionHas('success');
+
+        $this->travel(70)->seconds(); // command expired, lock never checked in
+        Cache::flush();
+
+        $this->actingAs($user)->getJson('/faculty/status')
+            ->assertJsonPath('last_unlock.state', 'not_delivered')
+            ->assertJsonPath('last_unlock.label', 'Not delivered');
+        $this->assertSame('not_delivered', AccessLog::latest('id')->value('door_status'));
+        $this->assertSame(0, DoorLog::where('status', 'unlocked')->count());
+    }
+
+    public function test_offline_controller_is_not_sent_an_unlock()
+    {
+        $device = $this->mainController(['last_seen' => now()->subMinutes(5)]);
+
+        $this->actingAs($this->faculty())->post('/faculty/unlock')
+            ->assertSessionHas('error', fn ($m) => str_contains($m, 'offline'));
+
+        $this->assertNull(Cache::get("trilock_pending_command_{$device->id}"));
+        $this->assertSame(0, AccessLog::count());
+    }
+
+    public function test_pending_admin_lock_is_not_overridden_by_a_faculty_unlock()
+    {
+        $device = $this->mainController();
+        $admin = User::where('role', 'admin')->first();
+        $this->actingAs($admin)->post('/door/lock')->assertSessionHas('success');
+
+        $this->flushSession(); // next request is the faculty member's own browser
+        $this->actingAs($this->faculty())->post('/faculty/unlock')
+            ->assertSessionHas('error', fn ($m) => str_contains($m, 'administrator just locked'));
+
+        $this->assertSame('lock', Cache::get("trilock_pending_command_{$device->id}")['command']);
+        $this->assertSame(0, AccessLog::count());
+    }
+
+    public function test_unlock_replaced_by_an_admin_lock_is_recorded_as_not_delivered()
+    {
+        $this->mainController();
+        $this->actingAs($this->faculty())->post('/faculty/unlock');
+        $log = AccessLog::latest('id')->first();
+
+        $this->flushSession();
+        $this->actingAs(User::where('role', 'admin')->first())->post('/door/lock');
+
+        $this->assertSame('not_delivered', $log->fresh()->door_status);
+    }
+
+    public function test_each_door_shows_its_own_status()
+    {
+        $a = $this->mainController(['device_name' => 'Door A']);
+        $b = $this->mainController(['device_name' => 'Door B']);
+        DoorState::record($a->id, ['door_closed' => true, 'lock' => 'locked']);
+        DoorState::record($b->id, ['door_closed' => false, 'lock' => 'unlocked']);
+
+        $devices = collect($this->actingAs($this->faculty())->getJson('/faculty/status')->json('devices'))->keyBy('name');
+
+        $this->assertSame('locked', $devices['Door A']['door_status']);
+        $this->assertSame('opened', $devices['Door B']['door_status']);
     }
 
     public function test_faculty_unlock_pushes_directly_over_lan_when_reachable()
@@ -198,6 +282,9 @@ class FacultyDashboardTest extends TestCase
             && $request->hasHeader('X-Device-Token'));
         // Delivered directly, so the heartbeat queue copy is dropped
         $this->assertNull(Cache::get("trilock_pending_command_{$device->id}"));
+        // ...and the lock acknowledged it, so it counts as unlocked straight away
+        $this->assertSame('unlocked', AccessLog::latest('id')->value('door_status'));
+        $this->assertSame(1, DoorLog::where('status', 'unlocked')->count());
     }
 
     public function test_multiple_doors_require_a_choice()
@@ -217,5 +304,106 @@ class FacultyDashboardTest extends TestCase
     {
         $this->actingAs($this->faculty())->post('/faculty/unlock')->assertSessionHas('error');
         $this->assertSame(0, AccessLog::count());
+    }
+
+    // ---- Expired session ----------------------------------------------------------------
+
+    public function test_status_poll_after_sign_out_reports_unauthenticated()
+    {
+        $this->getJson('/faculty/status')->assertStatus(401);
+        $this->actingAs($this->faculty('inactive'))->getJson('/faculty/status')->assertStatus(403);
+    }
+
+    public function test_expired_page_goes_back_with_a_message_instead_of_419()
+    {
+        Route::middleware('web')->post('/_test/expired', fn () => abort(419));
+
+        $this->actingAs($this->faculty())->from('/faculty/dashboard')->post('/_test/expired')
+            ->assertRedirect('/faculty/dashboard')->assertSessionHas('error');
+
+        auth()->logout();
+        $this->post('/_test/expired')->assertRedirect(route('login'))->assertSessionHasErrors('email');
+    }
+
+    // ---- Account ------------------------------------------------------------------------
+
+    public function test_dashboard_links_to_the_account_page()
+    {
+        $this->mainController();
+        $user = $this->faculty();
+
+        $this->actingAs($user)->get('/faculty/dashboard')->assertSee(route('faculty.account'));
+        $this->actingAs($user)->get('/faculty/account')->assertOk()->assertSee('Current Password')->assertSee($user->email);
+    }
+
+    public function test_faculty_can_rename_without_their_password()
+    {
+        $user = $this->faculty();
+
+        $this->actingAs($user)->put('/faculty/account', [
+            'first_name' => 'Grace', 'last_name' => 'Hopper', 'email' => $user->email,
+        ])->assertRedirect(route('faculty.account'))->assertSessionHas('success');
+
+        $this->assertSame('Grace Hopper', $user->fresh()->full_name);
+    }
+
+    public function test_changing_password_needs_the_current_one()
+    {
+        $user = $this->faculty();
+        $payload = ['first_name' => 'Ada', 'last_name' => 'Lovelace', 'email' => $user->email,
+                    'password' => 'new-secret-9', 'password_confirmation' => 'new-secret-9'];
+
+        $this->actingAs($user)->put('/faculty/account', $payload)->assertSessionHasErrors('current_password');
+        $this->actingAs($user)->put('/faculty/account', $payload + ['current_password' => 'wrong-pass'])
+            ->assertSessionHasErrors('current_password');
+        $this->assertTrue(Hash::check('secret123', $user->fresh()->password));
+
+        $this->actingAs($user)->put('/faculty/account', $payload + ['current_password' => 'secret123'])
+            ->assertSessionHasNoErrors();
+        $this->assertTrue(Hash::check('new-secret-9', $user->fresh()->password));
+
+        auth()->logout();
+        $this->post('/login', ['email' => $user->email, 'password' => 'new-secret-9'])
+            ->assertRedirect(route('faculty.dashboard'));
+    }
+
+    public function test_changing_email_needs_the_current_password_and_must_be_unique()
+    {
+        $user = $this->faculty();
+        $taken = User::where('role', 'admin')->value('email');
+        $base = ['first_name' => 'Ada', 'last_name' => 'Lovelace'];
+
+        $this->actingAs($user)->put('/faculty/account', $base + ['email' => 'ada@new.test'])
+            ->assertSessionHasErrors('current_password');
+        $this->actingAs($user)->put('/faculty/account', $base + ['email' => $taken, 'current_password' => 'secret123'])
+            ->assertSessionHasErrors('email');
+
+        $this->actingAs($user)->put('/faculty/account', $base + ['email' => 'Ada@New.test', 'current_password' => 'secret123'])
+            ->assertSessionHasNoErrors();
+        $this->assertSame('ada@new.test', $user->fresh()->email);
+    }
+
+    public function test_admins_cannot_use_the_faculty_account_page()
+    {
+        $this->actingAs(User::where('role', 'admin')->first())->get('/faculty/account')
+            ->assertRedirect(route('dashboard'));
+    }
+
+    // ---- Admin view of remote unlocks -----------------------------------------------------
+
+    public function test_admin_logs_label_remote_unlocks_with_role_ip_and_outcome()
+    {
+        $this->mainController();
+        $this->actingAs($this->faculty())->post('/faculty/unlock');
+        $this->travel(70)->seconds();
+        Cache::flush();
+
+        $this->flushSession();
+        $this->actingAs(User::where('role', 'admin')->first())->get(route('logs.index'))
+            ->assertOk()
+            ->assertSee('Remote Unlock (Admin / Faculty)')
+            ->assertSee('Not delivered')
+            ->assertSee('Faculty')
+            ->assertSee('IP 127.0.0.1');
     }
 }
