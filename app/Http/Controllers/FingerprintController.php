@@ -23,34 +23,17 @@ class FingerprintController extends Controller
         }
 
         $fingerprints = $query->orderBy('fingerprint_id', 'asc')->paginate(10);
-        // Users who still have a free finger (each user gets Fingerprint::PER_USER)
-        $usersWithoutFingerprint = User::has('fingerprints', '<', Fingerprint::PER_USER)->get();
+        // Fingers are only ever added by scanning them (enrollment wizard, or Users ->
+        // Fingerprints for an existing user) - a typed-in slot number need not exist on the
+        // sensor. Users short of Fingerprint::PER_USER active fingers are listed to fix.
+        // Bypass-card users are left out: they unlock on the card alone, by design.
+        $usersMissingFingers = User::where('status', 'active')
+            ->whereDoesntHave('rfidCards', fn ($q) => $q->where('bypass_mfa', true))
+            ->has('activeFingerprints', '<', Fingerprint::PER_USER)
+            ->withCount('activeFingerprints')
+            ->orderBy('last_name')->get();
 
-        return view('fingerprints.index', compact('fingerprints', 'usersWithoutFingerprint'));
-    }
-
-    public function store(Request $request)
-    {
-        $validated = $request->validate([
-            'user_id' => 'required|exists:users,id',
-            'fingerprint_id' => 'required|integer|min:1|max:127|unique:fingerprints,fingerprint_id',
-            'status' => 'nullable|in:active,disabled',
-        ]);
-
-        if (Fingerprint::where('user_id', $validated['user_id'])->count() >= Fingerprint::PER_USER) {
-            return back()->withErrors(['user_id' => 'This user already has ' . Fingerprint::PER_USER . ' fingerprints enrolled.'])->withInput();
-        }
-
-        Fingerprint::create([
-            'user_id' => $validated['user_id'],
-            'fingerprint_id' => $validated['fingerprint_id'],
-            'status' => $validated['status'] ?? 'active',
-            'registered_at' => now(),
-        ]);
-
-        UserController::notifyDevicesToSync();
-
-        return back()->with('success', 'Fingerprint enrolled successfully.');
+        return view('fingerprints.index', compact('fingerprints', 'usersMissingFingers'));
     }
 
     public function toggleStatus(Fingerprint $fingerprint)

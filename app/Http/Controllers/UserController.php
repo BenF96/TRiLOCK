@@ -67,7 +67,6 @@ class UserController extends Controller
             'status' => 'required|in:active,inactive',
             'photo' => 'nullable|image|max:2048',
             'card_uid' => 'nullable|string|max:50|unique:rfid_cards,card_uid',
-            'fingerprint_id' => 'nullable|integer|min:1|max:127|unique:fingerprints,fingerprint_id',
         ]);
 
         $photoPath = null;
@@ -97,14 +96,8 @@ class UserController extends Controller
             ]);
         }
 
-        if (!empty($validated['fingerprint_id'])) {
-            Fingerprint::create([
-                'user_id' => $user->id,
-                'fingerprint_id' => $validated['fingerprint_id'],
-                'status' => 'active',
-                'registered_at' => now(),
-            ]);
-        }
+        // Fingerprints are never typed in here: both fingers are scanned on the lock
+        // afterwards (Users -> Fingerprints), so the slots really hold this user's fingers.
 
         self::notifyDevicesToSync();
 

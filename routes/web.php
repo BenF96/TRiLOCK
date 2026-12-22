@@ -16,9 +16,10 @@ use App\Http\Controllers\SettingController;
 use App\Http\Controllers\EnrollmentController;
 use App\Http\Controllers\DeviceController;
 use App\Http\Controllers\PasswordResetController;
+use App\Http\Controllers\FingerprintEnrollmentController;
 use App\Http\Controllers\Faculty\FacultyDashboardController;
-use App\Http\Controllers\Faculty\FacultyRegistrationController;
 use App\Http\Controllers\Faculty\FacultyAccountController;
+use App\Http\Controllers\Faculty\FacultyRegistrationController;
 use App\Http\Controllers\Faculty\FacultyVerificationController;
 use App\Http\Controllers\FacultyManagementController;
 
@@ -145,7 +146,11 @@ Route::middleware(['auth', 'admin'])->group(function () {
 
     // Fingerprint Management
     Route::get('/fingerprints', [FingerprintController::class, 'index'])->name('fingerprints.index');
-    Route::post('/fingerprints', [FingerprintController::class, 'store'])->name('fingerprints.store');
+    // Scan both fingers for an existing user (replaces whatever they had)
+    Route::get('/users/{user}/fingerprints/enroll', [FingerprintEnrollmentController::class, 'show'])->name('fingerprints.enroll');
+    Route::post('/users/{user}/fingerprints/enroll/start', [FingerprintEnrollmentController::class, 'start'])->name('fingerprints.enroll.start');
+    Route::post('/fingerprints/enroll/commit', [FingerprintEnrollmentController::class, 'commit'])->name('fingerprints.enroll.commit');
+    Route::post('/fingerprints/enroll/cancel', [FingerprintEnrollmentController::class, 'cancel'])->name('fingerprints.enroll.cancel');
     Route::patch('/fingerprints/{fingerprint}/toggle-status', [FingerprintController::class, 'toggleStatus'])->name('fingerprints.toggle-status');
     Route::delete('/fingerprints/{fingerprint}', [FingerprintController::class, 'destroy'])->name('fingerprints.destroy');
 

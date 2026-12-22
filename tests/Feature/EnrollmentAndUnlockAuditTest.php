@@ -206,6 +206,18 @@ class EnrollmentAndUnlockAuditTest extends TestCase
         return [$token, $user];
     }
 
+    /** Start finger $finger and have the lock report slot $slot for it (with its scan_id). */
+    private function scanFinger(string $token, int $finger, int $slot): void
+    {
+        $this->service->startFingerprintEnrollment($token, $finger);
+        $this->service->receiveFingerprintResult($token, $slot, $this->scanId($token));
+    }
+
+    private function scanId(string $token): ?string
+    {
+        return $this->service->getSession($token)['fingerprint_scan_id'] ?? null;
+    }
+
     public function test_both_fingers_are_saved_on_commit()
     {
         [$token, $user] = $this->sessionWithUser('FP-2');
@@ -222,7 +234,7 @@ class EnrollmentAndUnlockAuditTest extends TestCase
     public function test_commit_refuses_a_single_finger()
     {
         [$token] = $this->sessionWithUser('FP-1');
-        $this->service->receiveFingerprintResult($token, 40);
+        $this->scanFinger($token, 1, 40);
 
         $this->expectExceptionMessage('Only 1 of 2 fingers');
         $this->service->commit($token);
@@ -231,8 +243,8 @@ class EnrollmentAndUnlockAuditTest extends TestCase
     public function test_third_finger_is_rejected_so_the_lock_drops_its_template()
     {
         [$token] = $this->sessionWithUser('FP-3');
-        $this->service->receiveFingerprintResult($token, 40);
-        $this->service->receiveFingerprintResult($token, 41);
+        $this->scanFinger($token, 1, 40);
+        $this->scanFinger($token, 2, 41);
 
         $this->postJson('/api/esp32/enroll/fingerprint/result', [
             'session_token' => $token, 'status' => 'success', 'fingerprint_id' => 42,
@@ -252,8 +264,8 @@ class EnrollmentAndUnlockAuditTest extends TestCase
             $this->assertStringContainsString('first finger', $e->getMessage());
         }
 
-        $this->service->receiveFingerprintResult($token, 40);
-        $this->service->receiveFingerprintResult($token, 41);
+        $this->scanFinger($token, 1, 40);
+        $this->scanFinger($token, 2, 41);
         $this->service->startFingerprintEnrollment($token, 1);
         $this->assertSame([], $this->service->getSession($token)['fingerprint_ids']);
 

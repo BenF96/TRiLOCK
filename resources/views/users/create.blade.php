@@ -82,10 +82,10 @@
                                class="w-full px-4 py-2.5 glass-input rounded-xl text-white text-xs font-mono placeholder-slate-600">
                     </div>
 
-                    <div>
-                        <label class="block text-xs font-semibold text-slate-300 mb-1">AS608 Fingerprint Slot ID (1 - 127)</label>
-                        <input type="number" name="fingerprint_id" value="{{ old('fingerprint_id') }}" min="1" max="127" placeholder="e.g. 7"
-                               class="w-full px-4 py-2.5 glass-input rounded-xl text-white text-xs font-mono placeholder-slate-600">
+                    <div class="text-[11px] text-slate-500 leading-relaxed self-end">
+                        <i class="fa-solid fa-fingerprint text-purple-400 mr-1"></i>
+                        Fingerprints are scanned on the lock after saving: two fingers per user, from
+                        <span class="text-slate-300">Users &rarr; Fingerprints</span>.
                     </div>
                 </div>
             </div>

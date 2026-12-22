@@ -130,6 +130,11 @@
                                     <span class="px-2.5 py-1 rounded-lg bg-purple-500/15 text-purple-300 border border-purple-500/30 font-bold">
                                         <i class="fa-solid fa-fingerprint text-[10px] mr-1"></i> Slot {{ $user->activeFingerprints->map(fn ($fp) => '#' . $fp->fingerprint_id)->join(', ') }}
                                     </span>
+                                    @if($user->activeFingerprints->count() < \App\Models\Fingerprint::PER_USER)
+                                        <span class="ml-1 px-2 py-1 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30 font-bold" title="Each user enrolls two fingers">
+                                            {{ $user->activeFingerprints->count() }} of {{ \App\Models\Fingerprint::PER_USER }}
+                                        </span>
+                                    @endif
                                 @else
                                     <span class="text-slate-600 italic">None</span>
                                 @endif
@@ -154,6 +159,9 @@
                                 <div class="flex items-center justify-end gap-1.5">
                                     <a href="{{ route('users.edit', $user) }}" class="p-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-cyan-400 hover:border-cyan-500/40 text-xs transition" title="Edit Profile">
                                         <i class="fa-solid fa-pen"></i>
+                                    </a>
+                                    <a href="{{ route('fingerprints.enroll', $user) }}" class="p-2 rounded-xl bg-slate-900 border border-slate-800 text-slate-300 hover:text-purple-400 hover:border-purple-500/40 text-xs transition" title="Scan / replace both fingerprints">
+                                        <i class="fa-solid fa-fingerprint"></i>
                                     </a>
                                     <form method="POST" action="{{ route('users.destroy', $user) }}" onsubmit="return confirm('Delete user {{ $user->full_name }} and revoke all attached credentials?')">
                                         @csrf

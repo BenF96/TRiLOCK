@@ -347,6 +347,11 @@
                 <i x-show="fp.state==='idle'" class="fa-solid fa-play"></i>
                 <span x-text="fp.state==='scanning'?'Enrolling Finger '+fpFinger()+' on Hardware...':fp.state==='error'?'Retry Finger '+fpFinger():'Start Finger '+fpFinger()+' of '+FP_PER_USER"></span>
             </button>
+            {{-- Wrong finger? Start over: the lock wipes the discarded slots before scanning --}}
+            <button id="btn_fp_redo" x-show="fp.state==='done'" @click="startFingerprintLive()" :disabled="busy"
+                    class="btn-outline justify-center">
+                <i class="fa-solid fa-rotate-right"></i> Re-scan both fingers
+            </button>
         </div>
 
         <div>

@@ -108,5 +108,34 @@
         </div>
     </div>
 
+    @if($usersMissingFingers->isNotEmpty())
+    <!-- Users without both fingers enrolled -->
+    <div class="p-6 sm:p-7 rounded-3xl glass-card border border-amber-500/30 shadow-2xl space-y-4">
+        <div>
+            <h3 class="text-base font-bold text-white tracking-tight">
+                <i class="fa-solid fa-triangle-exclamation text-amber-400 mr-1"></i>
+                Users without {{ \App\Models\Fingerprint::PER_USER }} fingerprints
+            </h3>
+            <p class="text-xs text-slate-400">Every user enrolls two fingers; either one satisfies the fingerprint step at the door. Scan both for these users.</p>
+        </div>
+        <div class="divide-y divide-slate-800/80">
+            @foreach($usersMissingFingers as $u)
+                <div class="flex items-center justify-between py-2.5 text-sm">
+                    <div>
+                        <span class="text-white font-semibold">{{ $u->full_name }}</span>
+                        <span class="text-slate-500 text-xs font-mono ml-2">{{ $u->employee_student_id }}</span>
+                        <span class="ml-2 px-2 py-0.5 rounded-lg text-[10px] font-bold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                            {{ $u->active_fingerprints_count }} of {{ \App\Models\Fingerprint::PER_USER }}
+                        </span>
+                    </div>
+                    <a href="{{ route('fingerprints.enroll', $u) }}" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-purple-600 hover:bg-purple-500 text-white transition">
+                        <i class="fa-solid fa-fingerprint mr-1"></i> Scan fingers
+                    </a>
+                </div>
+            @endforeach
+        </div>
+    </div>
+    @endif
+
 </div>
 @endsection

@@ -117,6 +117,7 @@ class EnrollmentApiTest extends TestCase
         $admin = User::first();
         $service = app(EnrollmentService::class);
         $token = $service->startSession($admin->id);
+        $service->startFingerprintEnrollment($token, 1);
 
         $response = $this->postJson('/api/esp32/enroll/fingerprint/result', [
             'session_token'  => $token,

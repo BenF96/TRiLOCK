@@ -257,9 +257,21 @@ class EnrollmentService
     // -------------------------------------------------------------------------
 
     /**
+     * How long a discarded slot may still be wiped by the next fingerprint command. Well
+     * inside the lock's 15-minute enrollment grace window, during which a stored template
+     * is never purged - so the slot can't have been freed and handed to someone else yet.
+     */
+    private const DISCARD_MAX_AGE = 600;
+
+    /**
      * Scan one finger. $finger is 1 or 2: each user enrolls Fingerprint::PER_USER fingers,
      * one sensor command per finger. Starting finger 1 discards anything scanned earlier
      * in this session (a restart of the step); finger 2 needs finger 1 done first.
+     *
+     * Each scan gets a scan_id the lock echoes back, and only the scan started last is
+     * accepted (see receiveFingerprintResult()). Slots discarded earlier ride along in the
+     * command so the lock wipes them before scanning - otherwise re-scanning the same
+     * finger would hit the lock's "already enrolled" check until its grace window ends.
      */
     public function startFingerprintEnrollment(string $token, int $finger = 1): void
     {
@@ -274,34 +286,51 @@ class EnrollmentService
 
         $ids = self::sessionFingerprintIds($session);
         if ($finger === 1) {
-            // Templates already stored for a discarded scan are never committed; the lock's
-            // orphan sweep removes them from the sensor once its grace window ends.
+            // Restarting the step: what was scanned before is thrown away
+            $this->discardFingerprintSlots($session, $ids);
             $ids = [];
         } elseif (count($ids) !== $finger - 1) {
             throw new \RuntimeException('Enroll the first finger before the second.');
         }
-        $this->updateSession($token, ['fingerprint_ids' => $ids]);
+
+        $scanId = Str::random(16);
+        $this->updateSession($token, [
+            'fingerprint_ids'      => $ids,
+            'fingerprint_expected' => $finger,
+            'fingerprint_scan_id'  => $scanId,
+        ]);
 
         // Clear any previous attempt results for this step
         Cache::forget(Esp32EnrollmentClient::fingerprintCacheKey($token));
 
-        $this->esp32->requestFingerprintEnrollment($token);
+        $discard = $this->takeDiscardedFingerprintSlots($session['device_id'] ?? null);
+        $this->esp32->requestFingerprintEnrollment($token, $scanId, $discard);
 
         $this->log($token, $session['admin_id'], $session['user_id'],
-            'fingerprint', 'started', ['finger' => $finger],
+            'fingerprint', 'started', ['finger' => $finger, 'discard_fingerprint_ids' => $discard],
             "Fingerprint enrollment command sent to ESP32 (finger {$finger} of " . Fingerprint::PER_USER . ')');
     }
 
     /**
-     * Drop every finger scanned in this session (admin chose to skip fingerprints).
+     * Drop every finger scanned in this session (admin chose to skip fingerprints). A scan
+     * still queued for the lock is withdrawn, and one already running is refused when its
+     * result arrives - so a late scan can't sneak a lone finger back into the session.
      */
     public function resetFingerprints(string $token): void
     {
-        if (!$this->getSession($token)) {
+        $session = $this->getSession($token);
+        if (!$session) {
             throw new \RuntimeException('Invalid or expired enrollment session.');
         }
+
+        $this->esp32->cancelQueuedCommand($token, 'fingerprint');
         Cache::forget(Esp32EnrollmentClient::fingerprintCacheKey($token));
-        $this->updateSession($token, ['fingerprint_ids' => []]);
+        $this->discardFingerprintSlots($session, self::sessionFingerprintIds($session));
+        $this->updateSession($token, [
+            'fingerprint_ids'      => [],
+            'fingerprint_expected' => null,
+            'fingerprint_scan_id'  => null,
+        ]);
     }
 
     /**
@@ -316,10 +345,66 @@ class EnrollmentService
         return !empty($session['fingerprint_id']) ? [(int) $session['fingerprint_id']] : [];
     }
 
+    private static function discardCacheKey(?int $deviceId): string
+    {
+        return 'enroll_fp_discards_' . ($deviceId ?? 'any');
+    }
+
+    /** Remember slots this session stored on the lock but won't commit. */
+    private function discardFingerprintSlots(array $session, array $ids): void
+    {
+        if (!$ids) {
+            return;
+        }
+        $key  = self::discardCacheKey($session['device_id'] ?? null);
+        $list = Cache::get($key, []);
+        foreach ($ids as $id) {
+            $list[] = ['id' => (int) $id, 'at' => now()->timestamp];
+        }
+        Cache::put($key, $list, self::DISCARD_MAX_AGE);
+    }
+
+    /**
+     * Slots for the lock to wipe before its next scan: discarded recently enough that no
+     * one else can own them, and never one the database has registered to a user.
+     */
+    private function takeDiscardedFingerprintSlots(?int $deviceId): array
+    {
+        $list = Cache::pull(self::discardCacheKey($deviceId), []);
+        $ids  = collect($list)
+            ->filter(fn ($d) => $d['at'] > now()->timestamp - self::DISCARD_MAX_AGE)
+            ->pluck('id')->unique()->values()->all();
+
+        if (!$ids) {
+            return [];
+        }
+        $registered = Fingerprint::whereIn('fingerprint_id', $ids)->pluck('fingerprint_id')->all();
+
+        return array_values(array_diff($ids, $registered));
+    }
+
+    /**
+     * A device report about a fingerprint scan other than the one this session is waiting
+     * for (skipped, restarted, or superseded). Firmware too old to send scan_id is judged
+     * only by whether a scan is expected at all.
+     */
+    public function isStaleFingerprintScan(string $token, ?string $scanId): bool
+    {
+        $session = $this->getSession($token);
+        if (!$session) {
+            return false; // nothing to protect - an expired session is reported as such elsewhere
+        }
+        if (empty($session['fingerprint_expected'])) {
+            return true;
+        }
+        return $scanId !== null && !hash_equals((string) ($session['fingerprint_scan_id'] ?? ''), $scanId);
+    }
+
     /**
      * Called by EnrollmentApiController when ESP32 pushes back the fingerprint_id.
+     * Throwing makes the lock delete the template it just stored.
      */
-    public function receiveFingerprintResult(string $token, int $fingerprintId): void
+    public function receiveFingerprintResult(string $token, int $fingerprintId, ?string $scanId = null): void
     {
         // The ESP32 picks the first slot that's empty ON THE SENSOR. If the DB still has a
         // record for that slot (sensor wiped/replaced, or a template purged by older
@@ -344,18 +429,31 @@ class EnrollmentService
         }
 
         $ids = self::sessionFingerprintIds($session);
-        if (!in_array($fingerprintId, $ids, true)) {
-            if (count($ids) >= Fingerprint::PER_USER) {
-                // Rejecting makes the lock delete the template it just stored.
-                $message = 'Both fingers are already enrolled for this user.';
-                Cache::put(Esp32EnrollmentClient::fingerprintCacheKey($token), [
-                    'status'  => 'error',
-                    'message' => $message,
-                ], 300);
-                throw new \RuntimeException($message);
-            }
-            $ids[] = $fingerprintId;
+        if (in_array($fingerprintId, $ids, true)) {
+            return; // the lock retried a report we already accepted
         }
+
+        if (count($ids) >= Fingerprint::PER_USER) {
+            $message = 'Both fingers are already enrolled for this user.';
+            Cache::put(Esp32EnrollmentClient::fingerprintCacheKey($token), [
+                'status'  => 'error',
+                'message' => $message,
+            ], 300);
+            throw new \RuntimeException($message);
+        }
+
+        // Only the scan started last counts. A late result from one the admin skipped or
+        // restarted must not land in the session - it would leave a lone finger that
+        // blocks commit. The current scan's progress (SSE) is left untouched.
+        $expected = (int) ($session['fingerprint_expected'] ?? 0);
+        if ($this->isStaleFingerprintScan($token, $scanId) || count($ids) !== $expected - 1) {
+            $this->log($token, $session['admin_id'] ?? null, $session['user_id'] ?? null,
+                'fingerprint', 'failed', ['fingerprint_id' => $fingerprintId, 'scan_id' => $scanId],
+                "Late fingerprint result for slot #{$fingerprintId} refused (scan was skipped or restarted)");
+            throw new \RuntimeException('This fingerprint scan was cancelled or restarted - its template is discarded.');
+        }
+
+        $ids[] = $fingerprintId;
 
         // Store in cache — SSE stream will pick this up
         Cache::put(Esp32EnrollmentClient::fingerprintCacheKey($token), [
@@ -365,7 +463,11 @@ class EnrollmentService
             'received_at'    => now()->toDateTimeString(),
         ], 300);
 
-        $this->updateSession($token, ['fingerprint_ids' => $ids]);
+        $this->updateSession($token, [
+            'fingerprint_ids'      => $ids,
+            'fingerprint_expected' => null,
+            'fingerprint_scan_id'  => null,
+        ]);
 
         $this->log($token, $session['admin_id'] ?? null, $session['user_id'] ?? null,
             'fingerprint', 'completed', ['fingerprint_id' => $fingerprintId, 'finger' => count($ids)],
@@ -436,6 +538,9 @@ class EnrollmentService
         $session = $this->getSession($token);
         if (!$session || !$session['user_id']) {
             throw new \RuntimeException('No enrollment session data to commit.');
+        }
+        if (self::isReplaceSession($session)) {
+            throw new \RuntimeException('This session only replaces fingerprints - save it from the fingerprint page.');
         }
 
         $user = User::findOrFail($session['user_id']);
@@ -508,6 +613,87 @@ class EnrollmentService
         \App\Http\Controllers\UserController::notifyDevicesToSync();
 
         return $user->fresh(['activeRfidCard', 'activeFingerprints']);
+    }
+
+    // -------------------------------------------------------------------------
+    // Replace fingerprints of an existing user (Users -> Fingerprints)
+    // -------------------------------------------------------------------------
+
+    /**
+     * Session that only scans fingers, for a user who already exists - e.g. one enrolled
+     * with a single finger before two-finger enrollment, or one whose finger changed.
+     * Uses the same fingerprint step (start/status/reset) as the wizard; cancelling it
+     * never deletes the user.
+     */
+    public function startReplaceFingerprintsSession(int $adminId, User $user, ?int $deviceId = null): string
+    {
+        $token = $this->startSession($adminId, $deviceId);
+        $this->updateSession($token, ['user_id' => $user->id, 'mode' => 'replace_fingerprints']);
+        $this->log($token, $adminId, $user->id, 'session', 'started', ['mode' => 'replace_fingerprints'],
+            "Fingerprint re-enrollment started for {$user->full_name}");
+
+        return $token;
+    }
+
+    private static function isReplaceSession(array $session): bool
+    {
+        return ($session['mode'] ?? null) === 'replace_fingerprints';
+    }
+
+    /**
+     * Swap the user's fingerprints for the two just scanned - all or nothing. The old
+     * templates are queued for deletion from the lock, so the old fingers stop working.
+     */
+    public function commitFingerprintReplacement(string $token): User
+    {
+        $session = $this->getSession($token);
+        if (!$session || !self::isReplaceSession($session)) {
+            throw new \RuntimeException('Invalid or expired fingerprint session.');
+        }
+
+        $ids = self::sessionFingerprintIds($session);
+        if (count($ids) !== Fingerprint::PER_USER) {
+            throw new \RuntimeException('Scan both fingers before saving (' . count($ids) . ' of ' . Fingerprint::PER_USER . ' done).');
+        }
+
+        $user   = User::findOrFail($session['user_id']);
+        $oldIds = $user->fingerprints()->pluck('fingerprint_id')->all();
+
+        DB::transaction(function () use ($user, $ids, $token, $session, $oldIds) {
+            foreach ($ids as $id) {
+                if (Fingerprint::where('fingerprint_id', $id)->exists()) {
+                    throw new \RuntimeException("Fingerprint ID {$id} was registered by another user during enrollment.");
+                }
+            }
+
+            $user->fingerprints()->delete();
+            foreach ($ids as $id) {
+                Fingerprint::create([
+                    'user_id'        => $user->id,
+                    'fingerprint_id' => $id,
+                    'status'         => 'active',
+                    'registered_at'  => now(),
+                ]);
+            }
+
+            $this->log($token, $session['admin_id'], $user->id, 'commit', 'completed', [
+                'mode'                    => 'replace_fingerprints',
+                'fingerprint_ids'         => $ids,
+                'replaced_fingerprint_ids' => $oldIds,
+            ], "Fingerprints replaced for {$user->full_name}");
+        });
+
+        try {
+            $this->esp32->finishEnrollment($token);
+        } catch (\Throwable) {
+            // Non-fatal - the fingerprints are already saved
+        }
+        $this->destroySession($token);
+
+        // Wipe the old templates from the lock and push the new ones into its offline cache
+        \App\Http\Controllers\UserController::notifyDevicesToSync($oldIds);
+
+        return $user->fresh(['activeFingerprints']);
     }
 
     // -------------------------------------------------------------------------
@@ -589,7 +775,11 @@ class EnrollmentService
             return;
         }
 
-        if ($session['user_id']) {
+        // Fingers scanned in this session never get committed - let the next scan wipe them
+        $this->discardFingerprintSlots($session, self::sessionFingerprintIds($session));
+
+        // A replace-fingerprints session belongs to an existing user: never delete them
+        if ($session['user_id'] && !self::isReplaceSession($session)) {
             $user = User::find($session['user_id']);
             if ($user) {
                 // Remove photo from storage
@@ -610,7 +800,9 @@ class EnrollmentService
         // referencing it made this insert fail (silently, see log()) and every cancel went
         // unrecorded. Keep the id in the payload instead.
         $this->log($token, $session['admin_id'] ?? null, null,
-            'cancel', 'rolled_back', ['deleted_user_id' => $session['user_id'] ?? null], $reason);
+            'cancel', 'rolled_back', self::isReplaceSession($session)
+                ? ['mode' => 'replace_fingerprints', 'user_id' => $session['user_id']]
+                : ['deleted_user_id' => $session['user_id'] ?? null], $reason);
 
         $this->destroySession($token);
     }

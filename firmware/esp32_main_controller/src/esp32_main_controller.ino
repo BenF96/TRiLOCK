@@ -100,6 +100,7 @@ int sendEnrollmentResult(String type, String token, String status, String valueS
 void sendAccessRequest(String method, String accessType, String cardUid, int fingerprintId, String pinCode = "", const char* denialReason = nullptr);
 void syncOfflineCache();
 void deleteFingerprintFromSensor(int fingerprintId);
+void clearPendingEnrollFinger(int id);
 std::vector<int> readCachedFingerprintIds(const char* path, bool* parsedOk = nullptr);
 bool tokenMatches(const String& given, const char* expected);
 void purgeRevokedFingerprints(const std::vector<int>& oldIds, const std::vector<int>& newIds);
@@ -314,6 +315,10 @@ bool          mfaSessionActive      = false;
 #define PENDING_ENROLL_SLOTS        4
 struct PendingEnrollFinger { int id; unsigned long ms; };
 PendingEnrollFinger pendingEnrollFingers[PENDING_ENROLL_SLOTS] = {};
+
+// scan_id of the fingerprint command being run. Echoed in its result so the server can
+// refuse a late result from a scan the admin already skipped or restarted.
+String currentFpScanId = "";
 
 // Short LED blink to confirm each keypress (non-blocking)
 #define KEY_BLINK_MS 80
@@ -1322,7 +1327,23 @@ void pollEnrollmentCommand() {
       if (String(cmd) == "pin") {
         enrollPinOnKeypad(String(token));
       } else if (String(cmd) == "fingerprint") {
+        currentFpScanId = String(doc["scan_id"] | "");
+        // Slots this enrollment stored but threw away (finger skipped/restarted/cancelled).
+        // Wipe them first: otherwise re-scanning that same finger trips the "already
+        // enrolled" check until their grace window ends. Never touch a registered slot.
+        if (doc["discard_fingerprint_ids"].is<JsonArray>()) {
+          std::vector<int> registered = readCachedFingerprintIds(OFFLINE_CACHE_PATH);
+          for (int slot : doc["discard_fingerprint_ids"].as<JsonArray>()) {
+            bool isRegistered = false;
+            for (int r : registered) if (r == slot) { isRegistered = true; break; }
+            if (slot <= 0 || slot > 127 || isRegistered) continue;
+            Serial.printf("Discarding uncommitted fingerprint slot #%d before scanning.\n", slot);
+            deleteFingerprintFromSensor(slot);
+            clearPendingEnrollFinger(slot);
+          }
+        }
         enrollFingerprintOnSensor(String(token));
+        currentFpScanId = "";
       } else if (String(cmd) == "rfid") {
         enrollRfidOnSensor(String(token));
       } else if (String(cmd) == "sync_offline" || String(cmd) == "delete_fingerprint") {
@@ -1582,6 +1603,7 @@ int sendEnrollmentResult(String type, String token, String status, String valueS
   if (type == "pin")         doc["pin"]            = valueStr;
   if (type == "rfid")        doc["rfid_uid"]       = valueStr;
   if (type == "fingerprint") doc["fingerprint_id"] = valueInt;
+  if (type == "fingerprint" && currentFpScanId.length() > 0) doc["scan_id"] = currentFpScanId;
   if (errMsg.length() > 0)   doc["message"]        = errMsg;
 
   String jsonPayload;

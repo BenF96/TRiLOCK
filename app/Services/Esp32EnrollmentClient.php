@@ -30,9 +30,27 @@ class Esp32EnrollmentClient
         self::queueCommand($sessionToken, 'pin');
     }
 
-    public function requestFingerprintEnrollment(string $sessionToken): void
+    /**
+     * $scanId identifies this one scan: the lock echoes it in its result, so a late result
+     * from a scan the admin already skipped or restarted can be told apart and refused.
+     * $discardIds are sensor slots this enrollment stored but threw away (skip/restart/
+     * cancel); the lock deletes them before scanning so the same finger can be enrolled
+     * again straight away instead of tripping its "already enrolled" check.
+     */
+    public function requestFingerprintEnrollment(string $sessionToken, ?string $scanId = null, array $discardIds = []): void
     {
-        self::queueCommand($sessionToken, 'fingerprint');
+        self::queueCommand($sessionToken, 'fingerprint', array_filter([
+            'scan_id'                 => $scanId,
+            'discard_fingerprint_ids' => array_values($discardIds),
+        ]));
+    }
+
+    /** Drop a queued command of this kind the lock hasn't picked up yet. */
+    public function cancelQueuedCommand(string $sessionToken, string $command): void
+    {
+        if ((Cache::get(self::commandCacheKey($sessionToken))['command'] ?? null) === $command) {
+            Cache::forget(self::commandCacheKey($sessionToken));
+        }
     }
 
     public function requestRfidEnrollment(string $sessionToken): void
@@ -86,12 +104,12 @@ class Esp32EnrollmentClient
      * Store a command that the ESP32 will pick up on its next poll.
      * command: 'pin' | 'fingerprint' | 'rfid'
      */
-    public static function queueCommand(string $token, string $command): void
+    public static function queueCommand(string $token, string $command, array $extra = []): void
     {
         Cache::forget(self::pickupCacheKey($token)); // a new step starts un-acknowledged
         Cache::put(
             self::commandCacheKey($token),
-            ['command' => $command, 'queued_at' => now()->toIso8601String()],
+            ['command' => $command, 'queued_at' => now()->toIso8601String()] + $extra,
             self::COMMAND_TTL
         );
     }

@@ -59,12 +59,15 @@ class EnrollmentApiController extends Controller
         if ($token) {
             $cmd = Esp32EnrollmentClient::dequeueCommand($token);
             if ($cmd) {
+                // Fingerprint commands also carry scan_id (echoed back in the result) and
+                // discard_fingerprint_ids (slots to wipe before scanning)
                 return response()->json([
                     'status'        => 'command_pending',
                     'session_token' => $token,
                     'command'       => $cmd['command'],
                     'queued_at'     => $cmd['queued_at'],
-                ]);
+                ] + array_intersect_key($cmd, array_flip(['scan_id', 'discard_fingerprint_ids']))
+                );
             }
         }
 
@@ -128,6 +131,7 @@ class EnrollmentApiController extends Controller
         $validated = $request->validate([
             'session_token'  => 'required|string|max:64',
             'fingerprint_id' => 'exclude_unless:status,success|required|integer|min:1|max:127',
+            'scan_id'        => 'nullable|string|max:64',
             'status'         => 'required|string|in:success,failed',
             'message'        => 'nullable|string',
         ]);
@@ -136,7 +140,8 @@ class EnrollmentApiController extends Controller
             try {
                 $this->service->receiveFingerprintResult(
                     $validated['session_token'],
-                    $validated['fingerprint_id']
+                    $validated['fingerprint_id'],
+                    $validated['scan_id'] ?? null
                 );
 
                 return response()->json([
@@ -147,6 +152,12 @@ class EnrollmentApiController extends Controller
                 Log::error("Fingerprint result processing failed: {$e->getMessage()}");
                 return response()->json(['status' => 'error', 'message' => $e->getMessage()], 500);
             }
+        }
+
+        // A failure from a scan the admin already skipped or restarted must not show up as
+        // an error on the scan that replaced it
+        if ($this->service->isStaleFingerprintScan($validated['session_token'], $validated['scan_id'] ?? null)) {
+            return response()->json(['status' => 'ok', 'message' => 'Stale scan ignored.']);
         }
 
         Cache::put(
