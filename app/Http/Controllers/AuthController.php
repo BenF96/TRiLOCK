@@ -8,6 +8,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use App\Models\User;
+use App\Support\AccountSecurity;
 
 class AuthController extends Controller
 {
@@ -128,11 +129,12 @@ class AuthController extends Controller
         $user->middle_name = $validated['middle_name'] ?? null;
         $user->last_name = $validated['last_name'];
         $user->name = "{$validated['first_name']} {$validated['last_name']}";
-        $user->email = $validated['email'];
 
-        if (!empty($validated['password'])) {
-            $user->password = Hash::make($validated['password']);
-        }
+        // New password rotates the remember-me token; the owner is emailed about a password
+        // change, and the OLD address about an email change.
+        $sendAlerts = AccountSecurity::applyCredentialChanges(
+            $user, $validated['password'] ?? null, $validated['email'], $request
+        );
 
         if ($request->hasFile('photo')) {
             $path = $request->file('photo')->store('photos');
@@ -140,6 +142,7 @@ class AuthController extends Controller
         }
 
         $user->save();
+        $sendAlerts();
 
         return back()->with('success', 'Profile updated successfully.');
     }

@@ -9,7 +9,8 @@
         "php": "^8.4",
         "laravel/framework": "^13.8",
         "laravel/tinker": "^3.0",
-        "resend/resend-php": "^1.21"
+        "symfony/brevo-mailer": "^8.2",
+        "symfony/http-client": "^8.2"
     },
     "require-dev": {
         "fakerphp/faker": "^1.23",

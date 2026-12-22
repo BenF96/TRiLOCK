@@ -7,16 +7,20 @@ use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
 /**
- * Tells the account owner their password was just reset, so a reset they didn't make
- * (a takeover) doesn't go unnoticed.
+ * Tells the account owner their password was just changed - by a reset link or from
+ * their profile - so a change they didn't make (a takeover) doesn't go unnoticed.
  */
 class PasswordChangedNotification extends Notification
 {
     use Queueable;
 
+    public const VIA_RESET_LINK = 'using a password reset link';
+    public const VIA_PROFILE    = 'from the account\'s profile page';
+
     public function __construct(
         private readonly string $ip,
         private readonly string $when,
+        private readonly string $how = self::VIA_RESET_LINK,
     ) {}
 
     public function via(object $notifiable): array
@@ -28,7 +32,7 @@ class PasswordChangedNotification extends Notification
     {
         return (new MailMessage)
             ->subject(config('app.name').': your password was changed')
-            ->line('The password for your '.config('app.name').' account was just reset using a password reset link.')
+            ->line('The password for your '.config('app.name')." account was just changed {$this->how}.")
             ->line("When: {$this->when}")
             ->line("From IP address: {$this->ip}")
             ->line('Your other signed-in sessions have been logged out.')
