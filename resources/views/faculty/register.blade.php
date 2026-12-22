@@ -53,6 +53,16 @@
         </div>
         <p class="text-[11px] text-slate-500 -mt-1">At least 8 characters, with letters and numbers.</p>
 
+        <label class="flex items-start gap-2.5 text-xs text-slate-300 leading-relaxed cursor-pointer">
+            <input type="checkbox" name="accept_terms" value="1" {{ old('accept_terms') ? 'checked' : '' }} required
+                   class="mt-0.5 w-4 h-4 rounded border-slate-700 bg-slate-900 accent-cyan-500">
+            <span>
+                I agree to the <a href="{{ route('legal.terms') }}" target="_blank" class="text-cyan-400 hover:text-cyan-300 underline">Terms &amp; Conditions</a>
+                and the <a href="{{ route('legal.privacy') }}" target="_blank" class="text-cyan-400 hover:text-cyan-300 underline">Privacy Policy</a>,
+                including the recording of door access attempts and camera snapshots.
+            </span>
+        </label>
+
         <button type="submit" class="w-full py-3.5 px-4 bg-linear-to-r from-vermillion-600 to-vermillion-500 hover:from-vermillion-700 hover:to-vermillion-600 text-white font-bold text-sm rounded-xl shadow-lg shadow-vermillion-600/25 transition flex items-center justify-center gap-2 cursor-pointer">
             <span>Submit Registration</span>
             <i class="fa-solid fa-paper-plane text-xs"></i>

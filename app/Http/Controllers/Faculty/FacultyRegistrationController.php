@@ -41,7 +41,10 @@ class FacultyRegistrationController extends Controller
             'last_name'           => 'required|string|max:255',
             'email'               => 'required|email|max:255|unique:users,email',
             'password'            => ['required', 'confirmed', Password::min(8)->letters()->numbers()],
-        ], [], [
+            'accept_terms'        => 'accepted',
+        ], [
+            'accept_terms.accepted' => 'You must agree to the Terms & Conditions and Privacy Policy to register.',
+        ], [
             'employee_student_id' => 'employee ID',
         ]);
 
@@ -56,6 +59,8 @@ class FacultyRegistrationController extends Controller
             'role'                => 'faculty',
             'status'              => User::STATUS_PENDING, // email verification + admin approval
         ]);
+        // Record of consent to the Terms and Privacy Policy (not mass-assignable)
+        $user->forceFill(['terms_accepted_at' => now()])->save();
 
         // Mail failures mustn't lose the registration: the admin can resend verification
         // from Manage Faculty, and the pending count shows there regardless.

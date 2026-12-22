@@ -37,4 +37,16 @@ return [
     | PIN check will fail. Not the same secret as TRILOCK_DEVICE_API_KEY.
     */
     'offline_pin_salt' => env('TRILOCK_OFFLINE_PIN_SALT', 'trilock_offline_salt_change_me'),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Privacy Policy / Terms (public /privacy and /terms pages)
+    |--------------------------------------------------------------------------
+    | Who operates this installation and who to contact about personal data.
+    | Set these per school - the pages show a visible placeholder until then.
+    | legal_updated is the "last updated" date shown; change it when the text does.
+    */
+    'organization'    => env('TRILOCK_ORGANIZATION'),
+    'privacy_contact' => env('TRILOCK_PRIVACY_CONTACT'),
+    'legal_updated'   => env('TRILOCK_LEGAL_UPDATED', '2026-12-22'),
 ];

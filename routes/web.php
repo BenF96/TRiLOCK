@@ -39,6 +39,10 @@ Route::get('/reset-password/{token}', [PasswordResetController::class, 'showRese
 Route::post('/reset-password', [PasswordResetController::class, 'reset'])
     ->middleware('throttle:5,1')->name('password.update');
 
+// Privacy Policy and Terms & Conditions - public
+Route::view('/privacy', 'legal.privacy')->name('legal.privacy');
+Route::view('/terms', 'legal.terms')->name('legal.terms');
+
 // Faculty self-registration (new accounts start inactive until an admin approves them)
 Route::get('/register', [FacultyRegistrationController::class, 'show'])->name('faculty.register');
 Route::post('/register', [FacultyRegistrationController::class, 'store'])

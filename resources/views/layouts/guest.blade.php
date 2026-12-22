@@ -53,6 +53,11 @@
             <a href="{{ route('login') }}" class="text-slate-400 hover:text-cyan-400 transition">
                 <i class="fa-solid fa-arrow-left text-[10px] mr-1"></i> Back to sign in
             </a>
+            <p class="mt-3 text-[11px] text-slate-500">
+                <a href="{{ route('legal.privacy') }}" class="hover:text-cyan-400">Privacy Policy</a>
+                <span class="mx-1.5">&bull;</span>
+                <a href="{{ route('legal.terms') }}" class="hover:text-cyan-400">Terms &amp; Conditions</a>
+            </p>
         </div>
     </div>
 

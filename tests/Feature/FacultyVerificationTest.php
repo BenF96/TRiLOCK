@@ -69,6 +69,7 @@ class FacultyVerificationTest extends TestCase
         $this->post('/register', [
             'employee_student_id' => 'FAC-NEW', 'first_name' => 'Ada', 'last_name' => 'Lovelace',
             'email' => 'ada@faculty.test', 'password' => 'engine1843', 'password_confirmation' => 'engine1843',
+            'accept_terms' => '1',
         ])->assertRedirect(route('login'))->assertSessionHas('status', fn ($m) => str_contains($m, 'verification link'));
 
         $ada = User::where('email', 'ada@faculty.test')->firstOrFail();

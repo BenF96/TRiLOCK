@@ -116,6 +116,11 @@
             <span>Hardware API: Active</span>
             <span>&copy; 2026 TRILOCK</span>
         </div>
+        <p class="mt-3 text-center text-[11px] text-slate-500">
+            <a href="{{ route('legal.privacy') }}" class="hover:text-cyan-400">Privacy Policy</a>
+            <span class="mx-1.5">&bull;</span>
+            <a href="{{ route('legal.terms') }}" class="hover:text-cyan-400">Terms &amp; Conditions</a>
+        </p>
     </div>
 
 </body>

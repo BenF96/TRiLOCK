@@ -74,6 +74,12 @@
         @yield('content')
     </main>
 
+    <footer class="max-w-5xl mx-auto px-6 pb-8 text-center text-[11px] text-slate-500">
+        <a href="{{ route('legal.privacy') }}" class="hover:text-cyan-400">Privacy Policy</a>
+        <span class="mx-1.5">&bull;</span>
+        <a href="{{ route('legal.terms') }}" class="hover:text-cyan-400">Terms &amp; Conditions</a>
+    </footer>
+
     @stack('scripts')
 </body>
 </html>
