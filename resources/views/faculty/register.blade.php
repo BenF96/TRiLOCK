@@ -10,8 +10,6 @@
     $label = 'block text-xs font-semibold text-slate-300 uppercase tracking-wider mb-2';
 @endphp
 
-@section('hide_legal', '1')
-
 @section('content')
     <form method="POST" action="{{ route('faculty.register.store') }}" class="space-y-4">
         @csrf
@@ -46,11 +44,17 @@
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
                 <label for="password" class="{{ $label }}">Password</label>
-                <input type="password" name="password" id="password" required minlength="8" autocomplete="new-password" class="{{ $input }}">
+                <div class="relative">
+                    <input type="password" name="password" id="password" required minlength="8" autocomplete="new-password" class="{{ $input }} pr-11">
+                    @include('partials.password-toggle', ['for' => 'password'])
+                </div>
             </div>
             <div>
                 <label for="password_confirmation" class="{{ $label }}">Confirm Password</label>
-                <input type="password" name="password_confirmation" id="password_confirmation" required minlength="8" autocomplete="new-password" class="{{ $input }}">
+                <div class="relative">
+                    <input type="password" name="password_confirmation" id="password_confirmation" required minlength="8" autocomplete="new-password" class="{{ $input }} pr-11">
+                    @include('partials.password-toggle', ['for' => 'password_confirmation'])
+                </div>
             </div>
         </div>
         <p class="text-[11px] text-slate-500 -mt-1">At least 8 characters, with letters and numbers.</p>

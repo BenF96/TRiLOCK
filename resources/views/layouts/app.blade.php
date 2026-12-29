@@ -304,8 +304,6 @@
                     <span>TRILOCK Access Control System &bull; ESP32-CAM Integration</span>
                 </div>
                 <p class="font-mono text-[11px] text-slate-500">
-                    <a href="{{ route('legal.privacy') }}" class="hover:text-cyan-400">Privacy</a> &bull;
-                    <a href="{{ route('legal.terms') }}" class="hover:text-cyan-400">Terms</a> &bull;
                     &copy; 2026 Lab Security
                 </p>
             </footer>
