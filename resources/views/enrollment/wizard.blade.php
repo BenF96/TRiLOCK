@@ -964,7 +964,7 @@ function enrollWizard() {
         },
 
         addLog(ref, msg, t='info') {
-            const ts = new Date().toLocaleTimeString('en-US',{hour12:false,hour:'2-digit',minute:'2-digit',second:'2-digit'});
+            const ts = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true });
             this[ref].push({ ts, msg, t });
             this.$nextTick(() => {
                 const el = this.$refs[ref];

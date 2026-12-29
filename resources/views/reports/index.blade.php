@@ -92,8 +92,8 @@
                                     {{ $log->access_type }}
                                 </span>
                             </td>
-                            <td class="py-3.5 px-3 text-xs font-mono text-slate-300">{{ $log->date }}</td>
-                            <td class="py-3.5 px-3 text-xs font-mono text-slate-400">{{ $log->time }}</td>
+                            <td class="py-3.5 px-3 text-xs font-mono text-slate-300">{{ $log->date_label }}</td>
+                            <td class="py-3.5 px-3 text-xs font-mono text-slate-400">{{ $log->time_label }}</td>
                             <td class="py-3.5 px-3 text-xs font-mono font-bold uppercase {{ $log->door_status === 'unlocked' ? 'text-emerald-400' : 'text-slate-400' }}">
                                 {{ ucfirst($log->door_status) }}
                             </td>

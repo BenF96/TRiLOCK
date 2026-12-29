@@ -104,7 +104,7 @@
                         </td>
                         <td class="py-4 px-3 text-xs text-slate-400">
                             @if($tab === 'pending')
-                                <span title="{{ $f->created_at }}">{{ $f->created_at?->diffForHumans() }}</span>
+                                <span title="{{ $f->created_at?->format(\App\Support\DisplayFormat::DATE_TIME) }}">{{ $f->created_at?->diffForHumans() }}</span>
                             @elseif($f->status === 'rejected')
                                 Rejected {{ $f->rejected_at?->diffForHumans() }}
                                 @if($f->approver) <div class="text-slate-500">by {{ $f->approver->full_name }}</div> @endif

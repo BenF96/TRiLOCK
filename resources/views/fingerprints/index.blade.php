@@ -64,7 +64,7 @@
                                 <div class="text-xs text-slate-400 font-mono">{{ $fp->user->employee_student_id }}</div>
                             </td>
                             <td class="py-3.5 px-3 text-xs text-slate-400 font-mono">
-                                {{ $fp->registered_at ? $fp->registered_at->format('Y-m-d H:i') : 'N/A' }}
+                                {{ $fp->registered_at ? $fp->registered_at->format(\App\Support\DisplayFormat::DATE_TIME) : 'N/A' }}
                             </td>
                             <td class="py-3.5 px-3">
                                 <span class="px-2.5 py-1 rounded-lg text-xs font-mono font-bold uppercase tracking-wider border {{ $fp->status === 'active' ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : 'bg-slate-800 text-slate-400 border-slate-700' }}">

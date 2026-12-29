@@ -3,7 +3,9 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use App\Support\DisplayFormat;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Carbon;
 
 class AccessLog extends Model
 {
@@ -70,6 +72,18 @@ class AccessLog extends Model
     public function device()
     {
         return $this->belongsTo(Device::class);
+    }
+
+    /** "Dec 29, 2026" - the stored date and time stay as they are. */
+    public function getDateLabelAttribute(): ?string
+    {
+        return $this->date ? Carbon::parse($this->date)->format(DisplayFormat::DATE) : null;
+    }
+
+    /** "2:42:30 PM" */
+    public function getTimeLabelAttribute(): ?string
+    {
+        return $this->time ? Carbon::parse($this->time)->format(DisplayFormat::TIME) : null;
     }
 
     public function getDenialReasonLabelAttribute(): ?string

@@ -219,7 +219,7 @@ function facultyDoor(initialDevices, initialRecent, initialCaptures) {
             this.recent = data.recent;
             this.captures = data.captures;
             this.lastUnlock = data.last_unlock;
-            this.lastRefreshed = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            this.lastRefreshed = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true });
         },
 
         waiting() {

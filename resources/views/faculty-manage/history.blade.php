@@ -90,7 +90,7 @@
                             <div class="font-semibold text-white">{{ $log->user->full_name }}</div>
                             <div class="text-[11px] font-mono text-slate-500">{{ $log->user->employee_student_id }}</div>
                         </td>
-                        <td class="py-3.5 px-3 font-mono text-xs text-slate-300">{{ $log->date }} <span class="text-slate-500">{{ $log->time }}</span></td>
+                        <td class="py-3.5 px-3 font-mono text-xs text-slate-300">{{ $log->date_label }} <span class="text-slate-500">{{ $log->time_label }}</span></td>
                         <td class="py-3.5 px-3 text-xs text-slate-300">{{ $log->device?->device_name ?? '—' }}</td>
                         <td class="py-3.5 px-3 text-xs text-slate-300"><i class="fa-solid {{ $icon }} mr-1 text-slate-500"></i> {{ $how }}</td>
                         <td class="py-3.5 px-3 text-xs font-mono font-bold {{ $denied ? 'text-rose-300' : match ($log->door_status) { 'unlocked' => 'text-emerald-300', 'pending' => 'text-amber-300', 'not_delivered' => 'text-rose-300', default => 'text-slate-400' } }}">

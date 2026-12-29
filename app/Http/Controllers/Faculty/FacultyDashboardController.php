@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AccessLog;
 use App\Models\Device;
 use App\Services\DoorCommandService;
+use App\Support\DisplayFormat;
 use App\Support\DoorState;
 use App\Support\RemoteUnlock;
 use Illuminate\Http\Request;
@@ -153,8 +154,8 @@ class FacultyDashboardController extends Controller
                 'granted' => $log->access_type !== 'denied',
                 'reason'  => $log->access_type === 'denied' ? $log->denial_reason_label : null,
                 'door'    => $log->device?->device_name,
-                'date'    => $log->created_at?->format('Y-m-d'),
-                'at'      => $log->created_at?->format('H:i:s'),
+                'date'    => $log->created_at?->format(DisplayFormat::DATE),
+                'at'      => $log->created_at?->format(DisplayFormat::TIME),
             ])->all();
     }
 
@@ -165,8 +166,8 @@ class FacultyDashboardController extends Controller
             'door'   => $log->device?->device_name,
             'state'  => $log->door_status,
             'label'  => RemoteUnlock::label($log->door_status),
-            'date'   => $log->created_at?->format('Y-m-d'),
-            'at'     => $log->created_at?->format('H:i:s'),
+            'date'   => $log->created_at?->format(DisplayFormat::DATE),
+            'at'     => $log->created_at?->format(DisplayFormat::TIME),
         ];
     }
 

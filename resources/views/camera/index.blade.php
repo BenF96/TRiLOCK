@@ -59,7 +59,7 @@
             <div class="group rounded-3xl glass-card border border-slate-800/80 overflow-hidden shadow-xl glass-card-hover flex flex-col justify-between">
                 
                 <div class="relative overflow-hidden cursor-pointer bg-[#090c21] scanlines"
-                     @click="modalOpen = true; activeImage = '{{ $capture->captured_image_url }}'; activeUser = '{{ $capture->user ? $capture->user->full_name : 'Unauthorized Person' }}'; activeType = '{{ strtoupper($capture->access_type) }}'; activeTime = '{{ $capture->date }} {{ $capture->time }}';">
+                     @click="modalOpen = true; activeImage = '{{ $capture->captured_image_url }}'; activeUser = '{{ $capture->user ? $capture->user->full_name : 'Unauthorized Person' }}'; activeType = '{{ strtoupper($capture->access_type) }}'; activeTime = '{{ $capture->date_label }} {{ $capture->time_label }}';">
                     
                     @if($capture->captured_image)
                         <img src="{{ $capture->captured_image_url }}"
@@ -100,9 +100,9 @@
                         <p class="text-[11px] text-rose-300/80 font-mono truncate">{{ $capture->denial_reason_label }}</p>
                     @endif
                     <div class="flex items-center justify-between text-xs text-slate-400 font-mono">
-                        <span class="text-slate-300">{{ $capture->date }}</span>
+                        <span class="text-slate-300">{{ $capture->date_label }}</span>
                         <div class="flex items-center gap-2">
-                            <span class="text-cyan-400 font-bold">{{ $capture->time }}</span>
+                            <span class="text-cyan-400 font-bold">{{ $capture->time_label }}</span>
                             <form method="POST" action="{{ route('camera.destroy', $capture) }}"
                                   onsubmit="return confirm('Delete this camera capture permanently?')">
                                 @csrf @method('DELETE')

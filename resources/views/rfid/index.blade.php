@@ -68,7 +68,7 @@
                                 @endif
                             </td>
                             <td class="py-3.5 px-3 text-xs text-slate-400 font-mono">
-                                {{ $card->assigned_at ? $card->assigned_at->format('Y-m-d H:i') : 'Pending' }}
+                                {{ $card->assigned_at ? $card->assigned_at->format(\App\Support\DisplayFormat::DATE_TIME) : 'Pending' }}
                             </td>
                             <td class="py-3.5 px-3">
                                 <span class="px-2.5 py-1 rounded-lg text-xs font-mono font-bold uppercase tracking-wider border {{ $card->status === 'active' ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : ($card->status === 'lost' ? 'bg-rose-500/15 text-rose-300 border-rose-500/30' : 'bg-slate-800 text-slate-400 border-slate-700') }}">

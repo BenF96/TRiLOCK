@@ -20,7 +20,7 @@ class ReportController extends Controller
         if ($reportType === 'daily') {
             $date = $request->get('date', Carbon::today()->toDateString());
             $query->whereDate('date', $date);
-            $title = "Daily Access Report (" . Carbon::parse($date)->format('F j, Y') . ")";
+            $title = "Daily Access Report (" . Carbon::parse($date)->format('M j, Y') . ")";
         } elseif ($reportType === 'weekly') {
             $startOfWeek = Carbon::now()->startOfWeek();
             $endOfWeek = Carbon::now()->endOfWeek();
@@ -36,7 +36,7 @@ class ReportController extends Controller
             $title = "Custom Date Range Access Report ({$dateFrom} to {$dateTo})";
         } else {
             $query->whereDate('date', Carbon::today());
-            $title = "Daily Access Report (" . Carbon::today()->format('F j, Y') . ")";
+            $title = "Daily Access Report (" . Carbon::today()->format('M j, Y') . ")";
         }
 
         $logs = $query->orderBy('created_at', 'desc')->get();
@@ -88,8 +88,8 @@ class ReportController extends Controller
                     $log->user ? ucfirst($log->user->role) : 'N/A',
                     strtoupper($log->authentication_method),
                     strtoupper($log->access_type),
-                    $log->date,
-                    $log->time,
+                    $log->date_label,
+                    $log->time_label,
                     strtoupper($log->door_status),
                 ]);
             }

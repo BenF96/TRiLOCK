@@ -194,7 +194,7 @@
                                     {{ $card->status === 'active' && $card->user?->status !== 'active' ? 'user inactive' : $card->status }}
                                 </span>
                             </td>
-                            <td class="py-3.5 px-3 text-xs text-slate-400 font-mono">{{ $card->updated_at?->format('Y-m-d H:i') }}</td>
+                            <td class="py-3.5 px-3 text-xs text-slate-400 font-mono">{{ $card->updated_at?->format(\App\Support\DisplayFormat::DATE_TIME) }}</td>
                             <td class="py-3.5 px-3 text-right">
                                 <form method="POST" action="{{ route('bypass.destroy', $card) }}" class="inline"
                                       onsubmit="return confirm('Revoke bypass for {{ $card->user?->full_name ?? $card->card_uid }}? They will need RFID + fingerprint + PIN again.')">

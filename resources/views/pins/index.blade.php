@@ -113,7 +113,7 @@
                                 </span>
                             </td>
                             <td class="py-3.5 px-3 text-xs text-slate-400 font-mono">
-                                {{ $pin->assigned_at ? \Carbon\Carbon::parse($pin->assigned_at)->format('Y-m-d H:i') : '—' }}
+                                {{ $pin->assigned_at ? \Carbon\Carbon::parse($pin->assigned_at)->format(\App\Support\DisplayFormat::DATE_TIME) : '—' }}
                             </td>
                             <td class="py-3.5 px-3 text-right">
                                 <div class="flex items-center justify-end gap-1.5">

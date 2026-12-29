@@ -148,13 +148,13 @@
                                 </span>
                             </td>
                             <td class="py-3.5 px-3 font-mono text-xs text-slate-300">
-                                {{ $dlog->opened_at ? $dlog->opened_at->format('Y-m-d H:i:s') : '—' }}
+                                {{ $dlog->opened_at ? $dlog->opened_at->format(\App\Support\DisplayFormat::DATE_SECONDS) : '—' }}
                             </td>
                             <td class="py-3.5 px-3 font-mono text-xs text-slate-300">
-                                {{ $dlog->closed_at ? $dlog->closed_at->format('Y-m-d H:i:s') : '—' }}
+                                {{ $dlog->closed_at ? $dlog->closed_at->format(\App\Support\DisplayFormat::DATE_SECONDS) : '—' }}
                             </td>
                             <td class="py-3.5 px-3 font-mono text-xs text-slate-300">
-                                {{ $dlog->locked_at ? $dlog->locked_at->format('Y-m-d H:i:s') : '—' }}
+                                {{ $dlog->locked_at ? $dlog->locked_at->format(\App\Support\DisplayFormat::DATE_SECONDS) : '—' }}
                             </td>
                             <td class="py-3.5 px-3 text-xs text-slate-300">
                                 {{ $dlog->remarks ?? 'Normal cycle' }}

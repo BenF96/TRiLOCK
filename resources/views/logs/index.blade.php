@@ -169,8 +169,8 @@
                                 @endif
                             </td>
                             <td class="py-3.5 px-3 font-mono text-xs text-slate-300">
-                                <div class="text-white">{{ $log->date }}</div>
-                                <div class="text-slate-400 text-[11px]">{{ $log->time }}</div>
+                                <div class="text-white">{{ $log->date_label }}</div>
+                                <div class="text-slate-400 text-[11px]">{{ $log->time_label }}</div>
                             </td>
                             <td class="py-3.5 px-3">
                                 <span class="font-mono text-xs font-bold uppercase {{ match ($log->door_status) { 'unlocked' => 'text-emerald-400', 'pending' => 'text-amber-400', 'not_delivered' => 'text-rose-400', default => 'text-slate-400' } }}">

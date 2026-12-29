@@ -185,7 +185,7 @@ function fingerprintEnroll() {
         },
 
         addLog(msg, t = 'info') {
-            const ts = new Date().toLocaleTimeString('en-US', { hour12: false });
+            const ts = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true });
             this.log.push({ ts, msg, t });
             this.$nextTick(() => { if (this.$refs.log) this.$refs.log.scrollTop = this.$refs.log.scrollHeight; });
         },

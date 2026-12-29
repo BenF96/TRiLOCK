@@ -376,7 +376,7 @@ document.addEventListener('alpine:init', () => {
                     if (data.door_status) this.doorStatus = data.door_status;
                     if (typeof data.door_live === 'boolean') this.doorLive = data.door_live;
                     if (data.devices) this.devices = data.devices;
-                    this.lastRefreshed = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+                    this.lastRefreshed = new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', second: '2-digit', hour12: true });
                 })
                 .catch(() => { /* retain last known state on transient network drop */ });
         },

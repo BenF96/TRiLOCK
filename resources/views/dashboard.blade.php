@@ -231,8 +231,8 @@
                                     @endif
                                 </td>
                                 <td class="py-3.5 px-3 font-mono text-xs text-slate-300">
-                                    <div class="text-white">{{ $log->date }}</div>
-                                    <div class="text-slate-400 text-[11px]">{{ $log->time }}</div>
+                                    <div class="text-white">{{ $log->date_label }}</div>
+                                    <div class="text-slate-400 text-[11px]">{{ $log->time_label }}</div>
                                 </td>
                                 <td class="py-3.5 px-3 text-right">
                                     <span class="font-mono text-xs font-bold uppercase {{ $log->door_status === 'unlocked' ? 'text-emerald-400' : 'text-slate-400' }}">
@@ -294,7 +294,7 @@
 
                         <div class="absolute inset-x-0 bottom-0 p-2.5 bg-linear-to-t from-[#090c21] via-[#090c21]/90 to-transparent text-[11px] z-10">
                             <p class="font-bold text-white truncate text-xs">{{ $capture->user ? $capture->user->full_name : 'Unauthorized Attempt' }}</p>
-                            <p class="text-cyan-400 font-mono text-[10px]">{{ $capture->time }}</p>
+                            <p class="text-cyan-400 font-mono text-[10px]">{{ $capture->time_label }}</p>
                         </div>
                     </div>
                 @empty
