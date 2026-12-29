@@ -32,6 +32,7 @@ class FacultyDashboardController extends Controller
             'mainControllers' => $mainControllers,
             'devices'         => $this->deviceStates($mainControllers),
             'myUnlocks'       => $myUnlocks->map(fn ($log) => $this->unlockRow($log))->all(),
+            'myCaptures'      => $this->myCaptures(),
         ]);
     }
 
@@ -50,6 +51,7 @@ class FacultyDashboardController extends Controller
             'devices'     => $this->deviceStates($mainControllers),
             'last_unlock' => $recent[0] ?? null,
             'recent'      => $recent,
+            'captures'    => $this->myCaptures(),
         ]);
     }
 
@@ -130,6 +132,30 @@ class FacultyDashboardController extends Controller
             ->orderByDesc('id')
             ->limit($limit)
             ->get();
+    }
+
+    /**
+     * The door camera's latest photos of attempts made with this faculty member's own
+     * credentials - never anyone else's, nor photos of people the lock didn't recognise.
+     * Includes denied attempts, so they can spot someone else trying their card.
+     */
+    private function myCaptures(): array
+    {
+        return AccessLog::with('device')
+            ->where('user_id', Auth::id())
+            ->whereNotNull('captured_image')
+            ->orderByDesc('id')
+            ->limit(8)
+            ->get()
+            ->map(fn (AccessLog $log) => [
+                'id'      => $log->id,
+                'url'     => $log->captured_image_url,
+                'granted' => $log->access_type !== 'denied',
+                'reason'  => $log->access_type === 'denied' ? $log->denial_reason_label : null,
+                'door'    => $log->device?->device_name,
+                'date'    => $log->created_at?->format('Y-m-d'),
+                'at'      => $log->created_at?->format('H:i:s'),
+            ])->all();
     }
 
     private function unlockRow(AccessLog $log): array
