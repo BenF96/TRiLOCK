@@ -19,7 +19,7 @@ class User extends Authenticatable
     /** Account statuses. Only 'active' can sign in or use credentials at the door. */
     public const STATUS_ACTIVE   = 'active';
     public const STATUS_INACTIVE = 'inactive'; // suspended by an admin
-    public const STATUS_PENDING  = 'pending';  // faculty self-registration awaiting verification
+    public const STATUS_PENDING  = 'pending';  // faculty self-registration awaiting admin approval
     public const STATUS_REJECTED = 'rejected'; // faculty self-registration an admin turned down
 
     protected $fillable = [

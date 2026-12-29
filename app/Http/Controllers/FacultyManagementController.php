@@ -4,15 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Models\User;
 use App\Notifications\FacultyDecisionNotification;
-use App\Notifications\VerifyFacultyEmailNotification;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Throwable;
 
 /**
- * Manage Faculty (admin). Self-registered faculty can't sign in until the registrant has
- * verified their email AND an admin has checked the details (employee ID against school
- * records) and approved the account here. Approved faculty can then be suspended and
+ * Manage Faculty (admin). Self-registered faculty can't sign in until an admin has
+ * checked the details (employee ID against school records) and approved the account here. Approved faculty can then be suspended and
  * reactivated from the same page. Who decided, and when, is recorded on the account.
  */
 class FacultyManagementController extends Controller
@@ -59,9 +57,6 @@ class FacultyManagementController extends Controller
         if (!in_array($user->status, [User::STATUS_PENDING, User::STATUS_REJECTED], true)) {
             return back()->with('warning', "{$user->full_name} is not awaiting approval.");
         }
-        if (!$user->email_verified_at) {
-            return back()->with('error', "{$user->full_name} hasn't verified their email yet. Resend the verification email, or wait for them to click the link.");
-        }
 
         $user->forceFill([
             'status'           => User::STATUS_ACTIVE,
@@ -71,9 +66,9 @@ class FacultyManagementController extends Controller
             'rejection_reason' => null,
         ])->save();
 
-        $this->notify($user, new FacultyDecisionNotification(true));
+        $emailed = $this->notify($user, new FacultyDecisionNotification(true));
 
-        return back()->with('success', "{$user->full_name} is approved and can now sign in. They've been emailed.");
+        return $this->decided("{$user->full_name} is approved and can now sign in.", $emailed);
     }
 
     public function reject(Request $request, User $user)
@@ -92,9 +87,9 @@ class FacultyManagementController extends Controller
             'rejection_reason' => $validated['reason'] ?? null,
         ])->save();
 
-        $this->notify($user, new FacultyDecisionNotification(false, $validated['reason'] ?? null));
+        $emailed = $this->notify($user, new FacultyDecisionNotification(false, $validated['reason'] ?? null));
 
-        return back()->with('success', "{$user->full_name}'s registration was rejected. They've been emailed.");
+        return $this->decided("{$user->full_name}'s registration was rejected.", $emailed);
     }
 
     public function suspend(User $user)
@@ -123,31 +118,31 @@ class FacultyManagementController extends Controller
         return back()->with('success', "{$user->full_name} is active again.");
     }
 
-    public function resendVerification(User $user)
-    {
-        $this->ensureFaculty($user);
-        if ($user->status !== User::STATUS_PENDING || $user->email_verified_at) {
-            return back()->with('warning', "{$user->full_name} doesn't need a verification email.");
-        }
-
-        $this->notify($user, new VerifyFacultyEmailNotification);
-
-        return back()->with('success', "Verification email sent to {$user->email}.");
-    }
-
     /** This page only ever acts on faculty accounts - never admins or students. */
     private function ensureFaculty(User $user): void
     {
         abort_unless($user->role === 'faculty', 404);
     }
 
-    /** A mail failure mustn't undo or hide a decision that was already saved. */
-    private function notify(User $user, $notification): void
+    /** The decision is saved either way; say so if they weren't told about it. */
+    private function decided(string $message, bool $emailed)
+    {
+        return $emailed
+            ? back()->with('success', "{$message} They've been emailed.")
+            : back()->with('warning', "{$message} The email telling them could not be sent, so please let them know yourself.");
+    }
+
+    /** A mail failure mustn't undo a decision that was already saved. False if it failed. */
+    private function notify(User $user, $notification): bool
     {
         try {
             $user->notify($notification);
+
+            return true;
         } catch (Throwable $e) {
             report($e);
+
+            return false;
         }
     }
 }

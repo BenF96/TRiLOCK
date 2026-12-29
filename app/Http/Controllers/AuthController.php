@@ -45,7 +45,6 @@ class AuthController extends Controller
                 $request->session()->invalidate();
                 $request->session()->regenerateToken();
                 return back()->withErrors(['email' => self::notActiveMessage($user)])
-                    ->with('resend_verification', $user->status === User::STATUS_PENDING && !$user->email_verified_at)
                     ->onlyInput('email');
             }
 
@@ -81,9 +80,7 @@ class AuthController extends Controller
     private static function notActiveMessage(User $user): string
     {
         return match ($user->status) {
-            User::STATUS_PENDING => $user->email_verified_at
-                ? 'Your registration is awaiting administrator approval. You will be emailed once it is reviewed.'
-                : 'Please verify your email first - click the link we emailed you. An administrator reviews your registration after that.',
+            User::STATUS_PENDING => 'Your registration is awaiting administrator approval. You will be emailed once it is reviewed.',
             User::STATUS_REJECTED => 'Your faculty registration was not approved. Contact your system administrator if you think this is a mistake.',
             default => 'Access Denied: Your account is suspended. Contact your system administrator.',
         };

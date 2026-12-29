@@ -157,8 +157,8 @@ class UserController extends Controller
 
     public function toggleStatus(User $user)
     {
-        // Activating a pending / rejected registration would skip email verification and
-        // the approval record - those go through Manage Faculty.
+        // Activating a pending / rejected registration would skip the approval
+        // record - those go through Manage Faculty.
         if ($user->awaitsApprovalDecision()) {
             return redirect()->route('faculty-manage.index', ['tab' => $user->status])
                 ->with('warning', "{$user->full_name}'s registration is decided on Manage Faculty.");

@@ -15,12 +15,11 @@
 @section('content')
 <div class="space-y-6">
 
-    <!-- How verification works -->
+    <!-- How approval works -->
     <div class="p-4 rounded-2xl bg-cyan-500/5 border border-cyan-500/20 text-xs text-slate-300 flex gap-3">
         <i class="fa-solid fa-circle-info text-cyan-400 mt-0.5"></i>
         <p>
             Faculty who register at <span class="font-mono text-cyan-300">/register</span> can't sign in until
-            <strong class="text-white">they verify their email</strong> (a link we email them) and
             <strong class="text-white">you approve them here</strong>.
             Before approving, check the employee ID and name against school records: an approved faculty account can unlock the door remotely.
         </p>
@@ -81,11 +80,6 @@
                         <td class="py-4 px-3 font-mono text-xs text-slate-200">{{ $f->employee_student_id }}</td>
                         <td class="py-4 px-3 text-xs">
                             <div class="text-slate-200 break-all">{{ $f->email }}</div>
-                            @if($f->email_verified_at)
-                                <span class="mt-1 inline-flex items-center gap-1 text-[10px] font-bold text-emerald-300"><i class="fa-solid fa-circle-check"></i> Verified {{ $f->email_verified_at->diffForHumans() }}</span>
-                            @else
-                                <span class="mt-1 inline-flex items-center gap-1 text-[10px] font-bold text-amber-300"><i class="fa-solid fa-envelope-circle-check"></i> Email not verified</span>
-                            @endif
                         </td>
                         <td class="py-4 px-3 text-xs text-slate-400">
                             @if($tab === 'pending')
@@ -104,20 +98,10 @@
                         <td class="py-4 px-5">
                             <div class="flex flex-wrap justify-end gap-2">
                                 @if($tab === 'pending')
-                                    @if($f->email_verified_at)
-                                        <form method="POST" action="{{ route('faculty-manage.approve', $f) }}">
-                                            @csrf
-                                            <button class="{{ $btn }} bg-emerald-600 hover:bg-emerald-500 text-white"><i class="fa-solid fa-check"></i> Approve</button>
-                                        </form>
-                                    @else
-                                        <form method="POST" action="{{ route('faculty-manage.resend', $f) }}">
-                                            @csrf
-                                            <button class="{{ $btn }} bg-slate-800 border border-slate-700 text-slate-200 hover:text-white"><i class="fa-solid fa-paper-plane"></i> Resend verification</button>
-                                        </form>
-                                        <span class="{{ $btn }} bg-slate-900 border border-slate-800 text-slate-500 cursor-not-allowed" title="They must verify their email before you can approve">
-                                            <i class="fa-solid fa-check"></i> Approve
-                                        </span>
-                                    @endif
+                                    <form method="POST" action="{{ route('faculty-manage.approve', $f) }}">
+                                        @csrf
+                                        <button class="{{ $btn }} bg-emerald-600 hover:bg-emerald-500 text-white"><i class="fa-solid fa-check"></i> Approve</button>
+                                    </form>
                                     <button type="button" @click="rejecting = !rejecting" class="{{ $btn }} bg-rose-600/15 border border-rose-500/40 text-rose-300 hover:bg-rose-600/25"><i class="fa-solid fa-xmark"></i> Reject</button>
                                 @elseif($tab === 'active')
                                     <form method="POST" action="{{ route('faculty-manage.suspend', $f) }}">
@@ -130,12 +114,10 @@
                                         <button class="{{ $btn }} bg-emerald-600 hover:bg-emerald-500 text-white"><i class="fa-solid fa-user-check"></i> Reactivate</button>
                                     </form>
                                 @else
-                                    @if($f->email_verified_at)
-                                        <form method="POST" action="{{ route('faculty-manage.approve', $f) }}">
-                                            @csrf
-                                            <button class="{{ $btn }} bg-slate-800 border border-slate-700 text-slate-200 hover:text-white"><i class="fa-solid fa-rotate-left"></i> Approve after all</button>
-                                        </form>
-                                    @endif
+                                    <form method="POST" action="{{ route('faculty-manage.approve', $f) }}">
+                                        @csrf
+                                        <button class="{{ $btn }} bg-slate-800 border border-slate-700 text-slate-200 hover:text-white"><i class="fa-solid fa-rotate-left"></i> Approve after all</button>
+                                    </form>
                                 @endif
                             </div>
 

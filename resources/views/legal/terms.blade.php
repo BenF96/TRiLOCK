@@ -23,7 +23,7 @@
     <ul>
         <li>The web console is for administrators. The faculty dashboard is for approved faculty members.</li>
         <li>Students and lab staff use only the credentials issued to them at the door; they do not get web accounts.</li>
-        <li>A faculty member who registers can't sign in until they have verified their email address and an administrator has approved the account. Registration details must be true and your own: an administrator checks them against school records.</li>
+        <li>A faculty member who registers can't sign in until an administrator has approved the account. Registration details must be true and your own: an administrator checks them against school records.</li>
     </ul>
 
     <h2>2. Your account and credentials</h2>

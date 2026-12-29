@@ -48,5 +48,5 @@ return [
     */
     'organization'    => env('TRILOCK_ORGANIZATION'),
     'privacy_contact' => env('TRILOCK_PRIVACY_CONTACT'),
-    'legal_updated'   => env('TRILOCK_LEGAL_UPDATED', '2026-12-22'),
+    'legal_updated'   => env('TRILOCK_LEGAL_UPDATED', '2026-12-29'),
 ];

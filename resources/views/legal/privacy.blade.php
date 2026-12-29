@@ -27,7 +27,7 @@
         <li>Your name, employee or student ID, email address and role (administrator, faculty, student or lab technician).</li>
         <li>An optional profile photo, if one is uploaded.</li>
         <li>For web accounts (administrators and faculty): your password, stored only as a one-way hash that cannot be turned back into the password.</li>
-        <li>For faculty who register themselves: when the email address was verified, when you agreed to these policies, and who approved or rejected the registration and when (with any reason given).</li>
+        <li>For faculty who register themselves: when you agreed to these policies, and who approved or rejected the registration and when (with any reason given).</li>
     </ul>
 
     <h3>Door credentials</h3>
@@ -55,7 +55,7 @@
     <ul>
         <li>To decide who may enter the laboratory, and to let the door open for authorised people.</li>
         <li>To keep a security record of who entered, when, and of failed or suspicious attempts, and to investigate incidents such as lost cards, damage or theft.</li>
-        <li>To run accounts: verifying a registrant's email, approving faculty accounts, password resets and security alerts.</li>
+        <li>To run accounts: approving faculty accounts, password resets and security alerts.</li>
         <li>To keep the system working and secure.</li>
     </ul>
     <p>We process this information because securing the laboratory and the equipment in it is a legitimate interest of the school, and, for faculty who register themselves, because you agree to it when you register. We do not use it for advertising, and we do not sell it.</p>
@@ -82,7 +82,7 @@
     <h2>6. How we protect it</h2>
     <ul>
         <li>Passwords and PINs are stored only as one-way hashes; the website uses encrypted connections (HTTPS).</li>
-        <li>Only administrators can see access records and credentials; faculty accounts must verify their email and be approved by an administrator before they can sign in.</li>
+        <li>Only administrators can see access records and credentials; faculty accounts must be approved by an administrator before they can sign in.</li>
         <li>Repeated sign-in attempts are slowed down, links in emails are signed and expire, and you are emailed when your password or sign-in email changes.</li>
     </ul>
     <p>No system is perfectly secure. If we learn of a breach affecting your information, we will notify you and the authorities as the law requires.</p>

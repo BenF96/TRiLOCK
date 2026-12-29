@@ -52,15 +52,6 @@
                         <li>{{ $error }}</li>
                     @endforeach
                 </ul>
-                @if(session('resend_verification'))
-                    <form method="POST" action="{{ route('faculty.verify-email.resend') }}" class="mt-3">
-                        @csrf
-                        <input type="hidden" name="email" value="{{ old('email') }}">
-                        <button type="submit" class="text-xs font-bold text-cyan-300 hover:text-cyan-200 underline cursor-pointer">
-                            Resend the verification email
-                        </button>
-                    </form>
-                @endif
             </div>
         @endif
 

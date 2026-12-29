@@ -6,7 +6,6 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Notifications\FacultyRegisteredNotification;
-use App\Notifications\VerifyFacultyEmailNotification;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Notification;
@@ -17,9 +16,8 @@ use Throwable;
  * Self-service sign-up for faculty members.
  *
  * A faculty account can unlock the door from the web, so a new registration is created
- * 'pending': it can't sign in until the registrant verifies their email (signed link) AND
- * an administrator checks the details and approves it on the Manage Faculty page. Active
- * admins are emailed about each registration. The form never sets role or status.
+ * 'pending': it can't sign in until an administrator checks the details and approves it
+ * on the Manage Faculty page. Active admins are emailed about each registration. The form never sets role or status.
  */
 class FacultyRegistrationController extends Controller
 {
@@ -57,18 +55,13 @@ class FacultyRegistrationController extends Controller
             'email'               => $validated['email'],
             'password'            => $validated['password'], // hashed by the model cast
             'role'                => 'faculty',
-            'status'              => User::STATUS_PENDING, // email verification + admin approval
+            'status'              => User::STATUS_PENDING, // until an admin approves it
         ]);
         // Record of consent to the Terms and Privacy Policy (not mass-assignable)
         $user->forceFill(['terms_accepted_at' => now()])->save();
 
-        // Mail failures mustn't lose the registration: the admin can resend verification
-        // from Manage Faculty, and the pending count shows there regardless.
-        try {
-            $user->notify(new VerifyFacultyEmailNotification);
-        } catch (Throwable $e) {
-            report($e);
-        }
+        // A mail failure mustn't lose the registration: the pending count shows on Manage
+        // Faculty regardless.
         try {
             Notification::send(
                 User::where('role', 'admin')->where('status', User::STATUS_ACTIVE)->get(),
@@ -80,7 +73,7 @@ class FacultyRegistrationController extends Controller
 
         return redirect()->route('login')->with(
             'status',
-            'Registration received. Check your email and click the verification link - then an administrator will review your account. You can sign in once it is approved.'
+            'Registration received. An administrator will review your account. You will be emailed once it is reviewed, and can sign in once it is approved.'
         );
     }
 }

@@ -20,7 +20,6 @@ use App\Http\Controllers\FingerprintEnrollmentController;
 use App\Http\Controllers\Faculty\FacultyDashboardController;
 use App\Http\Controllers\Faculty\FacultyAccountController;
 use App\Http\Controllers\Faculty\FacultyRegistrationController;
-use App\Http\Controllers\Faculty\FacultyVerificationController;
 use App\Http\Controllers\FacultyManagementController;
 
 // Auth Routes
@@ -48,11 +47,6 @@ Route::view('/terms', 'legal.terms')->name('legal.terms');
 Route::get('/register', [FacultyRegistrationController::class, 'show'])->name('faculty.register');
 Route::post('/register', [FacultyRegistrationController::class, 'store'])
     ->middleware('throttle:5,1')->name('faculty.register.store');
-// Email verification for registrants - they can't sign in yet, so the signature is the auth
-Route::get('/register/verify/{user}/{hash}', [FacultyVerificationController::class, 'verify'])
-    ->middleware(['signed', 'throttle:6,1'])->name('faculty.verify-email');
-Route::post('/register/verify/resend', [FacultyVerificationController::class, 'resend'])
-    ->middleware('throttle:3,1')->name('faculty.verify-email.resend');
 
 // Faculty Dashboard — view door status, unlock the door manually, manage own account
 Route::middleware(['auth', 'faculty'])->prefix('faculty')->name('faculty.')->group(function () {
@@ -96,14 +90,12 @@ Route::middleware(['auth', 'admin'])->group(function () {
     Route::resource('users', UserController::class)->except('show');
     Route::patch('/users/{user}/toggle-status', [UserController::class, 'toggleStatus'])->name('users.toggle-status');
 
-    // Manage Faculty: verify + approve/reject self-registrations, suspend / reactivate
+    // Manage Faculty: approve/reject self-registrations, suspend / reactivate
     Route::get('/faculty-management', [FacultyManagementController::class, 'index'])->name('faculty-manage.index');
     Route::post('/faculty-management/{user}/approve', [FacultyManagementController::class, 'approve'])->name('faculty-manage.approve');
     Route::post('/faculty-management/{user}/reject', [FacultyManagementController::class, 'reject'])->name('faculty-manage.reject');
     Route::post('/faculty-management/{user}/suspend', [FacultyManagementController::class, 'suspend'])->name('faculty-manage.suspend');
     Route::post('/faculty-management/{user}/reactivate', [FacultyManagementController::class, 'reactivate'])->name('faculty-manage.reactivate');
-    Route::post('/faculty-management/{user}/resend-verification', [FacultyManagementController::class, 'resendVerification'])
-        ->middleware('throttle:10,1')->name('faculty-manage.resend');
 
     // ESP32 Device Registry
     Route::get('/devices', [DeviceController::class, 'index'])->name('devices.index');
