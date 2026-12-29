@@ -59,6 +59,10 @@ class EnrollmentController extends Controller
                 return redirect()->route('users.index')
                     ->with('error', "{$existing->full_name}'s account isn't active. Approve or reactivate it first, then enroll them.");
             }
+            if ($existing->hasFullDoorAccess()) {
+                return redirect()->route(...($existing->role === 'faculty' ? ['faculty-manage.index', ['tab' => 'active']] : ['users.index']))
+                    ->with('warning', "{$existing->full_name} is already enrolled at the door. To replace a card, fingerprint or PIN, use its own page.");
+            }
         }
 
         $mainControllers = \App\Models\Device::where('device_type', 'esp32_main')

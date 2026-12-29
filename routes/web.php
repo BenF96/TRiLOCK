@@ -96,6 +96,7 @@ Route::middleware(['auth', 'admin'])->group(function () {
     Route::post('/faculty-management/{user}/approve', [FacultyManagementController::class, 'approve'])->name('faculty-manage.approve');
     Route::post('/faculty-management/{user}/reject', [FacultyManagementController::class, 'reject'])->name('faculty-manage.reject');
     Route::post('/faculty-management/{user}/sign-in-link', [FacultyManagementController::class, 'sendSignInLink'])->name('faculty-manage.sign-in-link');
+    Route::delete('/faculty-management/{user}', [FacultyManagementController::class, 'destroy'])->name('faculty-manage.destroy');
     Route::post('/faculty-management/{user}/suspend', [FacultyManagementController::class, 'suspend'])->name('faculty-manage.suspend');
     Route::post('/faculty-management/{user}/reactivate', [FacultyManagementController::class, 'reactivate'])->name('faculty-manage.reactivate');
 

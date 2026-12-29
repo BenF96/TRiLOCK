@@ -77,7 +77,7 @@
                 </thead>
                 <tbody class="divide-y divide-slate-800/60">
                 @foreach($faculty as $f)
-                    <tr class="align-top hover:bg-slate-900/40 transition" x-data="{ rejecting: false }">
+                    <tr class="align-top hover:bg-slate-900/40 transition" x-data="{ rejecting: false, deleting: false }">
                         <td class="py-4 px-5">
                             <div class="font-semibold text-white">{{ $f->full_name }}</div>
                             <a href="{{ route('users.edit', $f) }}" class="text-[11px] text-slate-500 hover:text-cyan-300">Edit profile</a>
@@ -125,8 +125,13 @@
                                     </form>
                                     <button type="button" @click="rejecting = !rejecting" class="{{ $btn }} bg-rose-600/15 border border-rose-500/40 text-rose-300 hover:bg-rose-600/25"><i class="fa-solid fa-xmark"></i> Reject</button>
                                 @elseif($tab === 'active')
+                                    @if($f->hasFullDoorAccess())
+                                        <span title="Already has a card, fingerprints and a PIN. To replace one, use the RFID Cards, Fingerprints or PIN page."
+                                              class="{{ str_replace('cursor-pointer', 'cursor-not-allowed', $btn) }} bg-slate-900 border border-slate-800 text-slate-500"><i class="fa-solid fa-check"></i> Enrolled</span>
+                                    @else
                                     <a href="{{ route('enroll.wizard', ['user' => $f->id]) }}" title="Enroll their card, fingerprints and PIN so they can open the door without their phone"
                                        class="{{ $btn }} bg-cyan-600 hover:bg-cyan-500 text-white"><i class="fa-solid fa-id-card"></i> Enroll at door</a>
+                                    @endif
                                     @unless($f->approved_at) {{-- added by an admin, so they never chose a password --}}
                                         <form method="POST" action="{{ route('faculty-manage.sign-in-link', $f) }}">
                                             @csrf
@@ -149,7 +154,20 @@
                                         <button class="{{ $btn }} bg-slate-800 border border-slate-700 text-slate-200 hover:text-white"><i class="fa-solid fa-rotate-left"></i> Approve after all</button>
                                     </form>
                                 @endif
+                                <button type="button" @click="deleting = !deleting" title="Delete the account and its door enrollment"
+                                        class="{{ $btn }} bg-slate-900 border border-slate-800 text-slate-400 hover:text-rose-300 hover:border-rose-500/40"><i class="fa-solid fa-trash"></i> Delete</button>
                             </div>
+
+                            <form method="POST" action="{{ route('faculty-manage.destroy', $f) }}" x-show="deleting" x-cloak
+                                  class="mt-3 ml-auto max-w-sm p-3 rounded-xl bg-rose-600/10 border border-rose-500/40 text-xs text-rose-200 text-left">
+                                @csrf
+                                @method('DELETE')
+                                <p>Delete <strong>{{ $f->full_name }}</strong>? Their account, card, fingerprints and PIN are removed for good. To block them only for now, use Suspend.</p>
+                                <div class="mt-2 flex justify-end gap-2">
+                                    <button type="button" @click="deleting = false" class="{{ $btn }} bg-slate-800 border border-slate-700 text-slate-200">Keep</button>
+                                    <button class="{{ $btn }} bg-rose-600 hover:bg-rose-500 text-white">Delete for good</button>
+                                </div>
+                            </form>
 
                             @if($tab === 'pending')
                                 <form method="POST" action="{{ route('faculty-manage.reject', $f) }}" x-show="rejecting" x-cloak class="mt-3 flex gap-2 justify-end">

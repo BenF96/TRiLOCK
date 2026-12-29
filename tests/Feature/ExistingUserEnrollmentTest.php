@@ -88,7 +88,8 @@ class ExistingUserEnrollmentTest extends TestCase
         $this->enrollAll('483920', 201, 202, 'AA BB CC 01');
         Cache::flush();
 
-        // New card and fingers, PIN skipped
+        // Lost card: new card and fingers, PIN skipped
+        $this->ada->rfidCards()->update(['status' => 'lost']);
         $token = $this->start();
         $this->scanFingers($token, 203, 204);
         $this->service->receiveRfidResult($token, 'AA BB CC 02');
@@ -108,11 +109,13 @@ class ExistingUserEnrollmentTest extends TestCase
     {
         $this->enrollAll('483920', 201, 202, 'AA BB CC 01');
 
+        $this->ada->rfidCards()->update(['status' => 'disabled']); // incomplete, so enrolling is allowed
         foreach (['483920', '771204'] as $pin) {
             $token = $this->start();
             $this->service->receivePinResult($token, $pin);
             $this->postJson(route('enroll.commit'), ['session_token' => $token])->assertOk();
         }
+        $this->ada->rfidCards()->update(['status' => 'active']);
         $this->assertSame(1, $this->ada->accessPins()->where('status', 'active')->count());
         $this->door('771204', 201, 'AA BB CC 01')->assertJsonPath('status', 'granted');
         $this->door('483920', 201, 'AA BB CC 01')->assertJsonPath('status', 'denied');
@@ -129,6 +132,7 @@ class ExistingUserEnrollmentTest extends TestCase
     {
         $this->enrollAll('483920', 201, 202, 'AA BB CC 01');
 
+        $this->ada->accessPins()->update(['status' => 'disabled']);
         $token = $this->start();
         $this->service->receiveRfidResult($token, 'AA BB CC 09');
         $this->postJson(route('enroll.cancel'), ['session_token' => $token])->assertOk();
@@ -153,6 +157,55 @@ class ExistingUserEnrollmentTest extends TestCase
         Cache::flush();
         $this->service->pruneAbandonedSessions();
         $this->assertNotNull($this->ada->fresh());
+    }
+
+    public function test_fully_enrolled_accounts_are_blocked_until_something_is_missing()
+    {
+        $this->enrollAll('483920', 201, 202, 'AA BB CC 01');
+        $wizard = route('enroll.wizard', ['user' => $this->ada->id]);
+        $list = route('faculty-manage.index', ['tab' => 'active']);
+
+        $this->get($list)->assertDontSee($wizard)->assertSee('Enrolled');
+        $this->get($wizard)->assertRedirect($list)->assertSessionHas('warning', fn ($m) => str_contains($m, 'already enrolled'));
+        $this->postJson(route('enroll.session.start'), ['user_id' => $this->ada->id])->assertStatus(500)
+            ->assertJsonPath('message', 'Ada Lovelace is already enrolled at the door.');
+
+        foreach (['rfidCards', 'accessPins', 'fingerprints'] as $credential) {
+            $this->ada->$credential()->update(['status' => 'disabled']);
+            $this->get($wizard)->assertOk();
+            $this->get($list)->assertSee($wizard);
+            $this->ada->$credential()->update(['status' => 'active']);
+        }
+    }
+
+    public function test_admin_can_delete_faculty_together_with_their_enrollment()
+    {
+        $this->enrollAll('483920', 201, 202, 'AA BB CC 01');
+        $this->door('483920', 201, 'AA BB CC 01')->assertJsonPath('status', 'granted');
+        $log = \App\Models\AccessLog::where('user_id', $this->ada->id)->firstOrFail();
+        Cache::flush();
+        $id = $this->ada->id;
+        $delete = fn (User $u) => $this->delete(route('faculty-manage.destroy', $u));
+
+        $this->get(route('faculty-manage.index', ['tab' => 'active']))->assertSee('Delete for good');
+
+        // Not reachable by faculty, and never deletes anyone who isn't faculty
+        $this->actingAs($this->ada)->delete(route('faculty-manage.destroy', $this->ada));
+        $this->assertNotNull(User::find($id));
+        $this->actingAs($this->admin);
+        $delete($this->admin)->assertNotFound();
+        $this->assertNotNull($this->admin->fresh());
+
+        $delete($this->ada)->assertRedirect()->assertSessionHas('success');
+
+        $this->assertNull(User::find($id));
+        $this->assertSame(0, RfidCard::where('user_id', $id)->count() + Fingerprint::where('user_id', $id)->count() + AccessPin::where('user_id', $id)->count());
+        $this->assertEqualsCanonicalizing([201, 202], Cache::get("trilock_pending_sync_{$this->door->id}")['deleted_fingerprint_ids']);
+        $this->assertNull($log->fresh()->user_id); // the entry itself is kept
+        $this->door('483920', 201, 'AA BB CC 01')->assertJsonPath('status', 'denied');
+
+        // The same card, fingers and PIN can be given to someone else
+        $this->assertFalse(RfidCard::where('card_uid', 'AA BB CC 01')->exists());
     }
 
     public function test_only_active_accounts_can_be_enrolled()

@@ -677,6 +677,9 @@ class EnrollmentService
         if ($user->status !== User::STATUS_ACTIVE) {
             throw new \RuntimeException("{$user->full_name}'s account isn't active. Approve or reactivate it first.");
         }
+        if ($user->hasFullDoorAccess()) {
+            throw new \RuntimeException("{$user->full_name} is already enrolled at the door.");
+        }
 
         $token = $this->startSession($adminId, $deviceId);
         $this->updateSession($token, ['user_id' => $user->id, 'mode' => 'existing_user']);

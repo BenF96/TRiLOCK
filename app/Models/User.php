@@ -73,6 +73,12 @@ class User extends Authenticatable
         return $query->where('role', 'faculty')->where('status', self::STATUS_PENDING);
     }
 
+    /** Holds all three factors the door asks for: card, fingerprint and PIN. */
+    public function hasFullDoorAccess(): bool
+    {
+        return $this->activeRfidCard && $this->activePin && $this->activeFingerprints->isNotEmpty();
+    }
+
     /** Status changes for pending / rejected accounts go through Manage Faculty only. */
     public function awaitsApprovalDecision(): bool
     {

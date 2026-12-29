@@ -10,6 +10,7 @@ use App\Support\RemoteUnlock;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Facades\Storage;
 use Throwable;
 
 /**
@@ -189,6 +190,35 @@ class FacultyManagementController extends Controller
         UserController::notifyDevicesToSync();
 
         return back()->with('success', "{$user->full_name} is active again.");
+    }
+
+    /**
+     * Delete the account and its door enrollment together: the cards, fingerprints and PIN
+     * go with the user row (foreign keys cascade), and the lock is told to wipe the
+     * fingerprints from its sensor. Access log entries stay, without the name.
+     */
+    public function destroy(User $user)
+    {
+        $this->ensureFaculty($user);
+
+        $name           = $user->full_name;
+        $photo          = $user->photo;
+        $fingerprintIds = $user->fingerprints()->pluck('fingerprint_id')->all();
+
+        Password::deleteToken($user); // an unused reset link must not outlive the account
+        $user->delete();
+
+        UserController::notifyDevicesToSync($fingerprintIds);
+
+        if ($photo) {
+            try {
+                Storage::delete($photo);
+            } catch (Throwable $e) {
+                report($e); // the account is already gone; a leftover file mustn't look like a failure
+            }
+        }
+
+        return back()->with('success', "{$name} was deleted, along with their card, fingerprints and PIN.");
     }
 
     /** This page only ever acts on faculty accounts - never admins or students. */
