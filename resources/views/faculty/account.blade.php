@@ -44,17 +44,26 @@
             <p class="sm:col-span-2 text-xs text-slate-400">Leave the password fields empty to keep your current password. A new password signs you out on your other devices.</p>
             <div>
                 <label for="password" class="{{ $label }}">New Password</label>
-                <input id="password" type="password" name="password" minlength="8" autocomplete="new-password" class="{{ $input }}">
+                <div class="relative">
+                    <input id="password" type="password" name="password" minlength="8" autocomplete="new-password" class="{{ $input }} pr-11">
+                    @include('partials.password-toggle', ['for' => 'password'])
+                </div>
             </div>
             <div>
                 <label for="password_confirmation" class="{{ $label }}">Confirm New Password</label>
-                <input id="password_confirmation" type="password" name="password_confirmation" minlength="8" autocomplete="new-password" class="{{ $input }}">
+                <div class="relative">
+                    <input id="password_confirmation" type="password" name="password_confirmation" minlength="8" autocomplete="new-password" class="{{ $input }} pr-11">
+                    @include('partials.password-toggle', ['for' => 'password_confirmation'])
+                </div>
             </div>
         </div>
 
         <div>
             <label for="current_password" class="{{ $label }}">Current Password</label>
-            <input id="current_password" type="password" name="current_password" autocomplete="current-password" class="{{ $input }}">
+            <div class="relative">
+                <input id="current_password" type="password" name="current_password" autocomplete="current-password" class="{{ $input }} pr-11">
+                @include('partials.password-toggle', ['for' => 'current_password'])
+            </div>
             <p class="mt-1 text-[11px] text-slate-500">Required to change your email or password.</p>
         </div>
 

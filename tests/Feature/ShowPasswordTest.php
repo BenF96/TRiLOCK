@@ -22,4 +22,18 @@ class ShowPasswordTest extends TestCase
             }
         }
     }
+
+    public function test_faculty_account_page_can_show_all_three_password_fields()
+    {
+        $this->withoutVite();
+        $ada = \App\Models\User::create(['employee_student_id' => 'FAC-1', 'first_name' => 'Ada', 'last_name' => 'Lovelace', 'name' => 'Ada Lovelace',
+            'email' => 'ada@faculty.test', 'password' => 'engine1843', 'role' => 'faculty', 'status' => 'active']);
+
+        $html = $this->actingAs($ada)->get(route('faculty.account'))->assertOk()->getContent();
+        $this->assertSame(3, substr_count($html, 'aria-label="Show or hide password"'));
+        foreach (['password', 'password_confirmation', 'current_password'] as $id) {
+            $this->assertStringContainsString('id="' . $id . '" type="password"', $html); // hidden by default
+            $this->assertStringContainsString("getElementById('{$id}')", $html);
+        }
+    }
 }
