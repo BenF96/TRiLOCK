@@ -101,7 +101,7 @@
         </section>
 
         <!-- My recent unlocks -->
-        <section class="md:col-span-2 p-6 rounded-3xl glass-card border border-slate-800/80 shadow-xl">
+        <section id="unlocks" class="scroll-mt-24 md:col-span-2 p-6 rounded-3xl glass-card border border-slate-800/80 shadow-xl">
             <h3 class="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2 mb-4">
                 <i class="fa-solid fa-clock-rotate-left text-teal-400"></i> My Recent Unlocks
             </h3>
@@ -141,7 +141,7 @@
     </div>
 
     <!-- My door enrollment: what this faculty member can use at the lock -->
-    <section class="p-6 rounded-3xl glass-card border border-slate-800/80 shadow-xl">
+    <section id="enrollment" class="scroll-mt-24 p-6 rounded-3xl glass-card border border-slate-800/80 shadow-xl">
         <div class="flex items-center justify-between gap-3 mb-4">
             <h3 class="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2">
                 <i class="fa-solid fa-id-badge text-teal-400"></i> My Door Enrollment
@@ -177,7 +177,7 @@
     </section>
 
     <!-- My camera feed: door camera photos of this faculty member's own attempts -->
-    <section class="p-6 rounded-3xl glass-card border border-slate-800/80 shadow-xl">
+    <section id="camera" class="scroll-mt-24 p-6 rounded-3xl glass-card border border-slate-800/80 shadow-xl">
         <h3 class="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2 mb-4">
             <i class="fa-solid fa-camera text-teal-400"></i> My Camera Feed
         </h3>
