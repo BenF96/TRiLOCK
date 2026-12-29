@@ -17,6 +17,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use App\Services\SupabaseStorageService;
+use App\Services\DoorCommandService;
 use App\Support\DoorState;
 
 class HardwareApiController extends Controller
@@ -501,6 +502,7 @@ class HardwareApiController extends Controller
             'status'                  => 'ok',
             'device'                  => $device ? $device->device_name : null,
             'pending_command'         => $pendingCmd['command'] ?? null,
+            'command_id'              => $pendingCmd['id'] ?? null,
             'duration'                => $pendingCmd['duration'] ?? null,
             'deleted_fingerprint_ids' => $pendingCmd['deleted_fingerprint_ids'] ?? [],
             // The lock only polls /api/esp32/enroll/poll while this is true. Each poll is a
@@ -509,6 +511,54 @@ class HardwareApiController extends Controller
             // or finger most of the time.
             'enrollment_active'       => Cache::has("active_enrollment_token_{$validated['device_id']}"),
             'time'                    => now()->toDateTimeString(),
+        ]);
+    }
+
+    /**
+     * GET /api/commands/wait
+     * The lock keeps this open around the clock so a lock/unlock reaches it in about a
+     * second instead of at its next 30s heartbeat. Answers as soon as a command is queued,
+     * or with none after `wait` seconds. The command stays queued until the lock confirms it
+     * by passing its id as `ack` on the next call: a reply lost on the way is sent again,
+     * and the log only says "unlocked" once the lock really did it.
+     */
+    public function waitForCommand(Request $request)
+    {
+        $validated = $request->validate([
+            'device_id' => 'required|integer',
+            'ack'       => 'nullable|string|max:40',
+            'wait'      => 'nullable|integer|min:0|max:25',
+        ]);
+        $device = $this->touchDevice($validated['device_id']);
+        if (!$device) {
+            return response()->json(['status' => 'error', 'message' => 'Unknown device.'], 404);
+        }
+
+        $key  = DoorCommandService::key($device->id);
+        $wait = $validated['wait'] ?? 20;
+        DoorCommandService::markWaiting($device->id, $wait + 5);
+
+        $command = Cache::get($key);
+        if ($command && !empty($validated['ack']) && ($command['id'] ?? null) === $validated['ack']) {
+            Cache::forget($key);
+            if ($command['command'] === 'unlock') {
+                DoorState::markUnlocked($device->id);
+                \App\Support\RemoteUnlock::markDelivered($command['access_log_id'] ?? null, $device, 'live');
+            } else {
+                DoorState::markLocked($device->id);
+            }
+            $command = null;
+        }
+
+        for ($waited = 0; !$command && $waited < $wait; $waited++) {
+            sleep(1);
+            $command = Cache::get($key);
+        }
+
+        return response()->json([
+            'status'     => 'ok',
+            'command'    => $command['command'] ?? null,
+            'command_id' => $command['id'] ?? null,
         ]);
     }
 

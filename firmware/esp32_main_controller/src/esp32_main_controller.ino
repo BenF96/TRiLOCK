@@ -52,6 +52,7 @@
 #include <WiFi.h>
 #include <WiFiManager.h>    // Library: "WiFiManager" by tzapu - captive-portal Wi-Fi setup
 #include <HTTPClient.h>
+#include <WiFiClientSecure.h>
 #include <WiFiServer.h>
 #include <ArduinoJson.h>
 #include <SPI.h>
@@ -65,7 +66,9 @@
 #include <vector>            // Offline access-event queue flush (flushOfflineQueue())
 #include <algorithm>         // std::min
 
-#define WDT_TIMEOUT_SECONDS 15
+// Must outlast the longest single HTTPS call between two watchdog feeds: DNS + connect (5s)
+// + TLS handshake (TLS_HANDSHAKE_TIMEOUT_S) + response read (HTTP_TIMEOUT_MS).
+#define WDT_TIMEOUT_SECONDS 30
 
 // -------------------------------------------------------------------------------------
 // FUNCTION PROTOTYPES
@@ -115,6 +118,10 @@ void fetchServerSettings();
 void sendDoorStatusUpdate(String status, String remarks, time_t at = 0, long openSeconds = -1);
 void addDoorSnapshot(JsonDocument& doc);
 void sendHeartbeat();
+void armWatchdog();
+bool beginServerRequest(HTTPClient& http, WiFiClientSecure& tls, const String& url);
+void startRemoteCommandTask();
+void processRemoteCommand();
 void connectWiFi();
 void maintainWiFi();
 void checkWifiResetButton();
@@ -139,7 +146,7 @@ void runRfidTest();
 const char* WIFI_PORTAL_PASSWORD = "trilock-setup"; // Setup AP password (min 8 chars)
 #define WIFI_PORTAL_TIMEOUT_S    180   // Close the portal after this if a network is saved
 #define WIFI_CONNECT_TIMEOUT_S   15    // Per-attempt timeout for the saved network at boot
-#define WIFI_SAVE_CONNECT_TIMEOUT_S 10 // Portal "Save" connect runs inside loop() - keep under the 15s WDT
+#define WIFI_SAVE_CONNECT_TIMEOUT_S 10 // Portal "Save" connect runs inside loop() - keep under WDT_TIMEOUT_SECONDS
 #define WIFI_RETRY_INTERVAL_MS   10000 // Background reconnect cadence once running
 #define WIFI_RESET_BUTTON_PIN    0     // On-board BOOT button (active LOW)
 #define WIFI_RESET_HOLD_MS       5000
@@ -155,6 +162,9 @@ const int DEVICE_ID       = 4; // Device ID in TRILOCK database
 
 // Remote unlock server: Laravel will POST /unlock to this port on the ESP32
 #define UNLOCK_SERVER_PORT  8080
+// HTTPClient's timeouts don't cover the TLS handshake, whose library default is 120s -
+// far past the watchdog. See beginServerRequest().
+#define TLS_HANDSHAKE_TIMEOUT_S    5
 #define HTTP_TIMEOUT_MS            8000 // One-off event reports (enrollment results, door status)
 
 // Someone is standing at the door waiting on this one - if the server doesn't answer
@@ -172,7 +182,7 @@ const int DEVICE_ID       = 4; // Device ID in TRILOCK database
 // here keeps a slow or unreachable server from stalling live scanning for the full
 // HTTP_TIMEOUT_MS on every single background tick - and, since loop() can end up running
 // several of these back-to-back in the same pass, keeps their worst-case combined stall
-// safely under the 15s hardware watchdog window (each call site also re-feeds the watchdog
+// safely under the hardware watchdog window (each call site also re-feeds the watchdog
 // individually as extra headroom - see loop()).
 #define BACKGROUND_HTTP_TIMEOUT_MS 3000
 
@@ -186,6 +196,13 @@ const int DEVICE_ID       = 4; // Device ID in TRILOCK database
 // to the same user. Nothing is relaxed to single-factor.
 #define OFFLINE_CACHE_PATH        "/offline_cache.json"
 #define OFFLINE_CACHE_TMP_PATH    "/offline_cache.tmp"   // Download target, swapped in once valid
+// Live remote commands: how long the server holds each request open, and how much longer to
+// wait for its answer. The server's cap for the former is 25s.
+#define REMOTE_WAIT_S              20
+#define REMOTE_WAIT_TIMEOUT_MS     28000
+#define REMOTE_RETRY_MS            3000   // After a failed request
+#define REMOTE_UNSUPPORTED_RETRY_MS 60000 // After a 404 - server without this endpoint yet
+
 #define OFFLINE_SYNC_INTERVAL_MS  300000  // Re-sync every 5 minutes while online
 #define OFFLINE_CACHE_DOC_SIZE    24576   // ~24KB - fits a few hundred synced users
 
@@ -203,7 +220,7 @@ const int DEVICE_ID       = 4; // Device ID in TRILOCK database
 #define OFFLINE_QUEUE_GRANT_RESERVE 10    // Slots only grants may use (see queueOfflineAccessEvent())
 #define OFFLINE_QUEUE_FLUSH_INTERVAL_MS 45000
 // Entries sent per flush tick. Each is a blocking HTTPS POST of up to a few seconds, so
-// flushing a full queue in one pass could run far past the 15s watchdog - and a reboot
+// flushing a full queue in one pass could run far past the watchdog - and a reboot
 // mid-flush re-sent everything already delivered, since the file is rewritten only after.
 #define OFFLINE_QUEUE_FLUSH_BATCH  5
 
@@ -426,6 +443,17 @@ bool offlineQueuePending = false;
 // true, and stays true if the server doesn't send the flag (older server) - that's the
 // previous always-poll behaviour, so enrollment can't break whichever side deploys first.
 bool enrollmentSessionOpen = true;
+
+// Live remote commands (see remoteCommandTask()). The task only does the networking: it
+// hands each command to loop(), which alone touches the door state and relay, and loop()
+// hands it back once it's done so the task can confirm it to the server.
+struct RemoteCommand {
+  char id[41];
+  bool unlock;
+};
+QueueHandle_t remoteCommandQueue = nullptr; // task -> loop()
+QueueHandle_t remoteDoneQueue    = nullptr; // loop() -> task
+String lastRemoteCommandId = "";            // loop() only - a command never runs twice
 
 // -------------------------------------------------------------------------------------
 // BUZZER SUBSYSTEM
@@ -830,25 +858,37 @@ void setup() {
   lastSettingsRefreshMs = millis();
   lastOfflineFlushMs    = millis();
 
-  // Initialize Hardware Task Watchdog Timer (15s timeout).
-  // esp_task_wdt_init()'s signature changed between ESP32 Arduino core versions: core 2.x
-  // takes (timeout_seconds, panic_bool) directly, core 3.x (ESP-IDF 5.x) takes a config
-  // struct pointer instead. Branch on ESP_ARDUINO_VERSION_MAJOR so this compiles on either.
+  armWatchdog();
+
+  // Send initial heartbeat to mark device online
+  sendHeartbeat();
+
+  startRemoteCommandTask();
+}
+
+// Subscribes loop() to the hardware task watchdog with our own timeout. On core 3.x ESP-IDF
+// has already started the watchdog (5s, panic) before setup() runs, so esp_task_wdt_init()
+// fails with ESP_ERR_INVALID_STATE and leaves it at 5s - short enough for one slow HTTPS
+// call to reboot the lock. It has to be reconfigured instead.
+void armWatchdog() {
 #if ESP_ARDUINO_VERSION_MAJOR >= 3
   esp_task_wdt_config_t twdtConfig = {
     .timeout_ms = WDT_TIMEOUT_SECONDS * 1000,
     .idle_core_mask = 0,
     .trigger_panic = true,
   };
-  esp_task_wdt_init(&twdtConfig);
+  esp_err_t err = esp_task_wdt_reconfigure(&twdtConfig);
+  if (err == ESP_ERR_INVALID_STATE) err = esp_task_wdt_init(&twdtConfig); // not started yet
 #else
-  esp_task_wdt_init(WDT_TIMEOUT_SECONDS, true);
+  esp_err_t err = esp_task_wdt_init(WDT_TIMEOUT_SECONDS, true);
 #endif
-  esp_task_wdt_add(NULL);
-  Serial.println("Hardware Task Watchdog Timer (15s) Armed.");
-
-  // Send initial heartbeat to mark device online
-  sendHeartbeat();
+  esp_err_t addErr = esp_task_wdt_add(NULL);
+  if (err == ESP_OK && addErr == ESP_OK) {
+    Serial.printf("Hardware Task Watchdog Timer (%ds) Armed.\n", WDT_TIMEOUT_SECONDS);
+  } else {
+    Serial.printf("WARNING: watchdog setup failed (config: %s, subscribe: %s).\n",
+                  esp_err_to_name(err), esp_err_to_name(addErr));
+  }
 }
 
 // -------------------------------------------------------------------------------------
@@ -965,6 +1005,9 @@ void loop() {
 void serviceDoor() {
   // 1. Monitor the door limit switch - relocks on an open -> close cycle after an unlock
   checkDoorSensor();
+
+  // 1b. Remote lock/unlock from the dashboard
+  processRemoteCommand();
 
   // 2. Nobody went through: relock if the door was never opened after an unlock. Both
   // relock paths are gated by "Auto-Relock Mechanism" - when disabled, the solenoid stays
@@ -1301,12 +1344,13 @@ void checkKeypad() {
 void pollEnrollmentCommand() {
   if (WiFi.status() != WL_CONNECTED) return;
 
+  WiFiClientSecure tls;
   HTTPClient http;
   // device_id identifies which physical controller is asking, so the server only ever
   // hands back a command from an enrollment session started against this device — not
   // one meant for a different door, once more than one controller is registered.
   String url = String(SERVER_URL) + "/api/esp32/enroll/poll?device_id=" + String(DEVICE_ID);
-  http.begin(url);
+  beginServerRequest(http, tls, url);
   http.setTimeout(BACKGROUND_HTTP_TIMEOUT_MS);
   http.addHeader("X-Device-Token", DEVICE_API_KEY);
   http.addHeader("Accept", "application/json");
@@ -1587,11 +1631,12 @@ void enrollRfidOnSensor(String sessionToken) {
 int sendEnrollmentResult(String type, String token, String status, String valueStr, int valueInt, String errMsg) {
   if (WiFi.status() != WL_CONNECTED) return -1;
 
+  WiFiClientSecure tls;
   HTTPClient http;
   String endpoint = "/api/esp32/enroll/" + type + "/result";
   String url = String(SERVER_URL) + endpoint;
 
-  http.begin(url);
+  beginServerRequest(http, tls, url);
   http.setTimeout(HTTP_TIMEOUT_MS);
   http.addHeader("X-Device-Token", DEVICE_API_KEY);
   http.addHeader("Accept", "application/json");
@@ -1782,6 +1827,121 @@ void checkRemoteUnlockServer() {
 }
 
 // -------------------------------------------------------------------------------------
+// LIVE REMOTE COMMANDS (GET /api/commands/wait)
+// -------------------------------------------------------------------------------------
+// The server can't reach the lock behind a router, so the lock keeps a request open and the
+// server answers it the moment someone clicks Unlock. It runs in its own task on the other
+// core, so waiting never slows down card, keypad or fingerprint scanning, and it keeps one
+// TLS connection open instead of a ~1s handshake per request. The 30s heartbeat still
+// delivers commands if this channel is down.
+void remoteCommandTask(void*) {
+  WiFiClientSecure tls;
+  WiFiClient plain; // local dev server over http
+  HTTPClient http;
+  http.setReuse(true);
+
+  bool secure = String(SERVER_URL).startsWith("https://");
+  String ackId = "";     // done, not confirmed to the server yet
+  String queuedId = "";  // last command handed to loop()
+  int lastCode = 0;
+
+  for (;;) {
+    if (WiFi.status() != WL_CONNECTED) {
+      vTaskDelay(pdMS_TO_TICKS(500));
+      continue;
+    }
+
+    String url = String(SERVER_URL) + "/api/commands/wait?device_id=" + String(DEVICE_ID) +
+                 "&wait=" + String(REMOTE_WAIT_S);
+    if (ackId.length() > 0) url += "&ack=" + ackId;
+
+    if (secure) {
+      tls.setInsecure();
+      tls.setHandshakeTimeout(TLS_HANDSHAKE_TIMEOUT_S);
+      http.begin(tls, url);
+    } else {
+      http.begin(plain, url);
+    }
+    http.setConnectTimeout(5000);
+    http.setTimeout(REMOTE_WAIT_TIMEOUT_MS);
+    http.addHeader("X-Device-Token", DEVICE_API_KEY);
+    http.addHeader("Accept", "application/json");
+
+    int code = http.GET();
+    String response = code > 0 ? http.getString() : "";
+    http.end(); // keeps the connection open for the next request
+
+    if (code != lastCode) { // log changes only - this runs around the clock
+      if (code == 200) Serial.printf("Live remote commands: connected (free heap %u, lowest %u).\n",
+                                     (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMinFreeHeap());
+      else Serial.printf("Live remote commands: HTTP %d - using the 30s heartbeat until it recovers.\n", code);
+      lastCode = code;
+    }
+    if (code != 200) {
+      vTaskDelay(pdMS_TO_TICKS(code == 404 ? REMOTE_UNSUPPORTED_RETRY_MS : REMOTE_RETRY_MS));
+      continue;
+    }
+    ackId = "";
+
+    JsonDocument doc;
+    if (deserializeJson(doc, response)) {
+      vTaskDelay(pdMS_TO_TICKS(REMOTE_RETRY_MS));
+      continue;
+    }
+    String name = doc["command"] | "";
+    String id   = doc["command_id"] | "";
+    if (id.length() == 0 || (name != "unlock" && name != "lock")) continue;
+
+    // The same command comes back until it's confirmed - loop() must only get it once
+    if (id != queuedId) {
+      RemoteCommand command = {};
+      strlcpy(command.id, id.c_str(), sizeof(command.id));
+      command.unlock = name == "unlock";
+      RemoteCommand stale;
+      while (xQueueReceive(remoteDoneQueue, &stale, 0) == pdTRUE) {}
+      xQueueOverwrite(remoteCommandQueue, &command); // a newer command replaces an unstarted one
+      queuedId = id;
+    }
+    RemoteCommand done;
+    if (xQueueReceive(remoteDoneQueue, &done, pdMS_TO_TICKS(10000)) == pdTRUE) {
+      ackId = done.id;
+    } else {
+      // loop() is still busy, or did it but the confirmation got lost: confirm nothing we
+      // aren't sure of, and don't hammer the server while it keeps offering the command
+      vTaskDelay(pdMS_TO_TICKS(1000));
+    }
+  }
+}
+
+void startRemoteCommandTask() {
+  remoteCommandQueue = xQueueCreate(1, sizeof(RemoteCommand));
+  remoteDoneQueue    = xQueueCreate(1, sizeof(RemoteCommand));
+  if (!remoteCommandQueue || !remoteDoneQueue ||
+      xTaskCreatePinnedToCore(remoteCommandTask, "remote", 10240, nullptr, 1, nullptr, 0) != pdPASS) {
+    Serial.println("WARNING: live remote commands unavailable (out of memory) - using the 30s heartbeat.");
+  }
+}
+
+// Runs a command received by remoteCommandTask(). Called often from loop().
+void processRemoteCommand() {
+  RemoteCommand command;
+  if (!remoteCommandQueue || xQueueReceive(remoteCommandQueue, &command, 0) != pdTRUE) return;
+
+  bool alreadyDone = lastRemoteCommandId == command.id; // the heartbeat delivered it first
+  lastRemoteCommandId = command.id;
+
+  if (!alreadyDone && command.unlock) {
+    Serial.println(">>> LIVE REMOTE UNLOCK COMMAND RECEIVED!");
+    unlockDoor();
+  } else if (!alreadyDone) {
+    Serial.println(">>> LIVE REMOTE LOCK COMMAND RECEIVED!");
+    releaseSolenoid();
+  }
+  xQueueOverwrite(remoteDoneQueue, &command); // confirm before the slower report below
+  if (!alreadyDone && !command.unlock) sendDoorStatusUpdate("locked", "Door locked by remote command");
+}
+
+// -------------------------------------------------------------------------------------
 // CAMERA CAPTURE TRIGGER
 // Direct Wi-Fi call to the ESP32-CAM's own local IP (learned from the "camera_ip" field
 // of the /api/access response, itself sourced from the camera's own heartbeat) - replaces
@@ -1813,6 +1973,18 @@ void triggerCameraCapture(String cameraIp, int accessLogId) {
 // -------------------------------------------------------------------------------------
 // REST API COMMUNICATIONS
 // -------------------------------------------------------------------------------------
+// Starts a request to the TRILOCK server with a bounded TLS handshake, and feeds the
+// watchdog so each call gets the full window. `tls` must be declared before `http` in the
+// caller, so it outlives it. The certificate is NOT verified (same as the plain
+// http.begin(url) this replaced).
+bool beginServerRequest(HTTPClient& http, WiFiClientSecure& tls, const String& url) {
+  esp_task_wdt_reset();
+  if (!url.startsWith("https://")) return http.begin(url); // local dev server
+  tls.setInsecure();
+  tls.setHandshakeTimeout(TLS_HANDSHAKE_TIMEOUT_S);
+  return http.begin(tls, url);
+}
+
 void sendAccessRequest(String method, String accessType, String cardUid, int fingerprintId, String pinCode, const char* denialReason) {
   int httpResponseCode = -1;
   String response;
@@ -1820,9 +1992,10 @@ void sendAccessRequest(String method, String accessType, String cardUid, int fin
   // Only attempt the network round-trip if WiFi is actually up - skip straight to the
   // offline fallback below rather than waiting out an HTTP timeout with no link at all.
   if (WiFi.status() == WL_CONNECTED) {
+    WiFiClientSecure tls;
     HTTPClient http;
     String url = String(SERVER_URL) + "/api/access";
-    http.begin(url);
+    beginServerRequest(http, tls, url);
     // Bound the TCP connect as well as the read, so a dead link / unreachable server
     // drops to the offline cache below quickly instead of waiting out the core default.
     http.setConnectTimeout(ACCESS_HTTP_TIMEOUT_MS);
@@ -1847,17 +2020,20 @@ void sendAccessRequest(String method, String accessType, String cardUid, int fin
     if (httpResponseCode > 0) response = http.getString();
     http.end();
 
-    // 5xx (e.g. Render's 502/503 while the instance spins up), a throttle 429 and 408 are
-    // "server can't answer right now", not a verdict - treat them like no response at all
-    // so the offline cache gets a chance, instead of denying a legitimate user. But the
-    // brute-force lockout is ALSO a 429, carrying {"status":"locked_out"}: anything with a
-    // "status" field is a real decision and must be honoured, or the offline path would
-    // bypass the lockout.
-    if (httpResponseCode >= 500 || httpResponseCode == 429 || httpResponseCode == 408) {
+    esp_task_wdt_reset(); // the camera trigger / offline check below get a fresh window
+
+    // Only an explicit granted / denied / locked_out is a decision about this person.
+    // Anything else - 5xx while Render spins up, a throttle 429, a 401/403 because the
+    // device key was changed on the server, a proxy's HTML page - says nothing about their
+    // credentials, so use the offline cache (same factors required) instead of denying
+    // everyone. A 429 lockout does carry "locked_out", so offline can't bypass it.
+    if (httpResponseCode > 0) {
       JsonDocument probe;
-      bool isVerdict = !deserializeJson(probe, response) && probe["status"].is<const char*>();
-      if (!isVerdict) {
-        Serial.printf("Server unavailable (HTTP %d) - treating as unreachable.\n", httpResponseCode);
+      String verdict;
+      if (!deserializeJson(probe, response)) verdict = probe["status"] | "";
+      if (verdict != "granted" && verdict != "denied" && verdict != "locked_out") {
+        Serial.printf("No access decision from server (HTTP %d) - treating as unreachable.%s\n", httpResponseCode,
+                      httpResponseCode == 401 ? " Check DEVICE_API_KEY matches the server." : "");
         httpResponseCode = -1;
       }
     }
@@ -1952,9 +2128,10 @@ void syncOfflineCache() {
   // from the dashboard) once the fresh list comes back.
   std::vector<int> oldFingerprintIds = readCachedFingerprintIds(OFFLINE_CACHE_PATH);
 
+  WiFiClientSecure tls;
   HTTPClient http;
   String url = String(SERVER_URL) + "/api/offline-sync";
-  http.begin(url);
+  beginServerRequest(http, tls, url);
   http.setTimeout(BACKGROUND_HTTP_TIMEOUT_MS);
   http.addHeader("X-Device-Token", DEVICE_API_KEY);
   http.addHeader("Accept", "application/json");
@@ -2264,11 +2441,13 @@ void flushOfflineQueue() {
   size_t batchEnd = std::min(lines.size(), (size_t)OFFLINE_QUEUE_FLUSH_BATCH);
   for (; sentCount < batchEnd; sentCount++) {
     esp_task_wdt_reset();
+    processRemoteCommand(); // a batch takes several seconds - don't keep a remote unlock waiting
     JsonDocument doc;
     if (deserializeJson(doc, lines[sentCount])) continue; // corrupt line - skip, don't block the rest
 
+    WiFiClientSecure tls;
     HTTPClient http;
-    http.begin(String(SERVER_URL) + "/api/access/offline-log");
+    beginServerRequest(http, tls, String(SERVER_URL) + "/api/access/offline-log");
     http.setConnectTimeout(BACKGROUND_HTTP_TIMEOUT_MS);
     http.setTimeout(BACKGROUND_HTTP_TIMEOUT_MS);
     http.addHeader("X-Device-Token", DEVICE_API_KEY);
@@ -2294,9 +2473,11 @@ void flushOfflineQueue() {
     int code = http.POST(jsonPayload);
     http.end();
 
-    // A 4xx (other than timeout/rate-limit) means the server will never accept this entry
-    // (e.g. the user was deleted) - drop it instead of blocking the whole queue forever.
-    if (code >= 400 && code < 500 && code != 408 && code != 429) {
+    // 422 = the server examined this entry and will never accept it (e.g. the user was
+    // deleted) - drop it instead of blocking the whole queue forever. Every other failure
+    // (401/403 after a key change, 404, 429, 5xx) isn't about the entry: keep it and retry,
+    // or a wrong key would erase the offline audit trail.
+    if (code == 422) {
       Serial.printf("Offline queue: dropping entry %u - rejected by server (HTTP %d).\n", (unsigned)sentCount, code);
       continue;
     }
@@ -2354,9 +2535,10 @@ String sha256Hex(String input) {
 void fetchServerSettings() {
   if (WiFi.status() != WL_CONNECTED) return;
 
+  WiFiClientSecure tls;
   HTTPClient http;
   String url = String(SERVER_URL) + "/api/settings";
-  http.begin(url);
+  beginServerRequest(http, tls, url);
   http.setTimeout(BACKGROUND_HTTP_TIMEOUT_MS);
   http.addHeader("X-Device-Token", DEVICE_API_KEY);
   http.addHeader("Accept", "application/json");
@@ -2410,9 +2592,10 @@ void sendDoorStatusUpdate(String status, String remarks, time_t at, long openSec
 
   if (WiFi.status() != WL_CONNECTED) return;
 
+  WiFiClientSecure tls;
   HTTPClient http;
   String url = String(SERVER_URL) + "/api/door-status";
-  http.begin(url);
+  beginServerRequest(http, tls, url);
   http.setTimeout(HTTP_TIMEOUT_MS);
   http.addHeader("X-Device-Token", DEVICE_API_KEY);
   http.addHeader("Accept", "application/json");
@@ -2429,7 +2612,7 @@ void sendDoorStatusUpdate(String status, String remarks, time_t at, long openSec
   String jsonPayload;
   serializeJson(doc, jsonPayload);
   // Can block up to HTTP_TIMEOUT_MS, and a door close sends two reports back to back
-  // ("closed" then "locked") - feed the 15s watchdog so a slow server can't reboot the lock.
+  // ("closed" then "locked") - feed the watchdog so a slow server can't reboot the lock.
   esp_task_wdt_reset();
   http.POST(jsonPayload);
   esp_task_wdt_reset();
@@ -2442,9 +2625,10 @@ void sendDoorStatusUpdate(String status, String remarks, time_t at, long openSec
 void sendHeartbeat() {
   if (WiFi.status() != WL_CONNECTED) return;
 
+  WiFiClientSecure tls;
   HTTPClient http;
   String url = String(SERVER_URL) + "/api/heartbeat";
-  http.begin(url);
+  beginServerRequest(http, tls, url);
   http.setTimeout(BACKGROUND_HTTP_TIMEOUT_MS);
   http.addHeader("X-Device-Token", DEVICE_API_KEY);
   http.addHeader("Accept", "application/json");
@@ -2476,6 +2660,12 @@ void sendHeartbeat() {
     }
 
     const char* pendingCmd = respDoc["pending_command"];
+    // Fallback path for door commands - skip one that already arrived through the live channel
+    const char* commandId = respDoc["command_id"] | "";
+    if (pendingCmd && strlen(commandId) > 0 && (String(pendingCmd) == "unlock" || String(pendingCmd) == "lock")) {
+      if (lastRemoteCommandId == commandId) pendingCmd = nullptr;
+      else lastRemoteCommandId = commandId;
+    }
     if (pendingCmd && String(pendingCmd) == "unlock") {
       Serial.println(">>> CLOUD REMOTE UNLOCK COMMAND RECEIVED!");
       unlockDoor();
@@ -2554,7 +2744,7 @@ void connectWiFi() {
 
 // Services the non-blocking setup portal, then does a background reconnect using the
 // credentials saved by the portal - never reopens the portal from loop(), so a router
-// outage can't take the lock offline (or trip the 15s watchdog).
+// outage can't take the lock offline (or trip the watchdog).
 void maintainWiFi() {
   static unsigned long lastRetryMs = 0;
 

@@ -11,8 +11,8 @@ use App\Services\DoorCommandService;
  * Lifecycle of a remote (admin/faculty) unlock in the access log.
  *
  * A request is logged as door_status 'pending' and only becomes 'unlocked' - with its
- * door_logs row - once the lock actually receives it: a direct LAN push it acknowledged,
- * or the heartbeat that hands the queued command over. If the lock never checks in before
+ * door_logs row - once the lock actually receives it: it confirmed the command it was
+ * waiting for (/api/commands/wait), a direct LAN push it acknowledged, or the heartbeat that hands the queued command over. If the lock never checks in before
  * the command expires, or a newer command replaces it, it becomes 'not_delivered'. So the
  * log never claims an unlock that didn't happen.
  */
@@ -29,7 +29,10 @@ final class RemoteUnlock
             return;
         }
 
-        $log->update(['door_status' => self::DELIVERED]);
+        // Atomic: the heartbeat and the lock's confirmation can arrive at the same moment
+        if (!AccessLog::whereKey($log->id)->where('door_status', self::PENDING)->update(['door_status' => self::DELIVERED])) {
+            return;
+        }
 
         $who  = $log->user ? ucfirst($log->user->role) . " {$log->user->full_name}" : 'a deleted user';
         $door = $device?->device_name ?? $log->device?->device_name ?? 'door';

@@ -92,6 +92,7 @@ Route::middleware(['auth', 'admin'])->group(function () {
 
     // Manage Faculty: approve/reject self-registrations, suspend / reactivate
     Route::get('/faculty-management', [FacultyManagementController::class, 'index'])->name('faculty-manage.index');
+    Route::get('/faculty-management/history', [FacultyManagementController::class, 'history'])->name('faculty-manage.history');
     Route::post('/faculty-management/{user}/approve', [FacultyManagementController::class, 'approve'])->name('faculty-manage.approve');
     Route::post('/faculty-management/{user}/reject', [FacultyManagementController::class, 'reject'])->name('faculty-manage.reject');
     Route::post('/faculty-management/{user}/suspend', [FacultyManagementController::class, 'suspend'])->name('faculty-manage.suspend');

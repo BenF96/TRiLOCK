@@ -36,6 +36,10 @@
                     <span class="px-1.5 py-0.5 rounded-md text-[10px] font-mono {{ $key === 'pending' && $n > 0 ? 'bg-vermillion-600 text-white' : 'bg-slate-800 text-slate-300' }}">{{ $n }}</span>
                 </a>
             @endforeach
+            <a href="{{ route('faculty-manage.history') }}"
+               class="px-4 py-2 rounded-xl text-xs font-bold transition inline-flex items-center gap-2 border bg-slate-900/60 text-slate-400 border-slate-800 hover:text-slate-200">
+                <i class="fa-solid fa-clock-rotate-left"></i> History
+            </a>
         </nav>
 
         <form method="GET" class="flex gap-2 w-full lg:w-80">
@@ -76,6 +80,22 @@
                         <td class="py-4 px-5">
                             <div class="font-semibold text-white">{{ $f->full_name }}</div>
                             <a href="{{ route('users.edit', $f) }}" class="text-[11px] text-slate-500 hover:text-cyan-300">Edit profile</a>
+                            <span class="text-slate-700">·</span>
+                            <a href="{{ route('faculty-manage.history', ['faculty' => $f->id]) }}" class="text-[11px] text-slate-500 hover:text-cyan-300">History</a>
+                            @if($tab === 'active')
+                                {{-- The door needs all three together, unless they hold a bypass card --}}
+                                <div class="mt-1.5 flex flex-wrap gap-1.5 text-[10px] font-bold">
+                                    @foreach([
+                                        'Card'         => (bool) $f->activeRfidCard,
+                                        'Fingerprints' => $f->activeFingerprints->isNotEmpty(),
+                                        'PIN'          => (bool) $f->activePin,
+                                    ] as $credential => $has)
+                                        <span class="px-1.5 py-0.5 rounded-md border {{ $has ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30' : 'bg-slate-900 text-slate-500 border-slate-800' }}">
+                                            <i class="fa-solid {{ $has ? 'fa-check' : 'fa-xmark' }}"></i> {{ $credential }}
+                                        </span>
+                                    @endforeach
+                                </div>
+                            @endif
                         </td>
                         <td class="py-4 px-3 font-mono text-xs text-slate-200">{{ $f->employee_student_id }}</td>
                         <td class="py-4 px-3 text-xs">
@@ -104,6 +124,8 @@
                                     </form>
                                     <button type="button" @click="rejecting = !rejecting" class="{{ $btn }} bg-rose-600/15 border border-rose-500/40 text-rose-300 hover:bg-rose-600/25"><i class="fa-solid fa-xmark"></i> Reject</button>
                                 @elseif($tab === 'active')
+                                    <a href="{{ route('enroll.wizard', ['user' => $f->id]) }}" title="Enroll their card, fingerprints and PIN so they can open the door without their phone"
+                                       class="{{ $btn }} bg-cyan-600 hover:bg-cyan-500 text-white"><i class="fa-solid fa-id-card"></i> Enroll at door</a>
                                     <form method="POST" action="{{ route('faculty-manage.suspend', $f) }}">
                                         @csrf
                                         <button class="{{ $btn }} bg-amber-500/15 border border-amber-500/40 text-amber-300 hover:bg-amber-500/25"><i class="fa-solid fa-user-lock"></i> Suspend</button>

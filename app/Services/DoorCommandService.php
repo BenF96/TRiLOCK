@@ -9,12 +9,15 @@ use App\Support\RemoteUnlock;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
 
 /**
  * Sends lock/unlock commands to an ESP32 main controller.
  *
- * Each command is queued for the device's next /api/heartbeat (works through NAT / over
- * the Internet) and, if the device has a LAN IP, also pushed straight to its back-channel
+ * Each command is queued on the server. The lock keeps a request open to /api/commands/wait
+ * (works through NAT / over the Internet), so it gets the command within about a second; its
+ * 30s /api/heartbeat is the fallback, also for older firmware. If the lock
+ * isn't waiting and has a LAN IP, the command is also pushed straight to its back-channel
  * HTTP server on port 8080. A successful direct push drops the queued copy so the
  * heartbeat doesn't execute the same command twice.
  *
@@ -37,10 +40,29 @@ class DoorCommandService
         return $this->send($device, 'unlock', $log);
     }
 
+    /** The lock is holding a /api/commands/wait request open (or just was). */
+    public static function markWaiting(int $deviceId, int $seconds): void
+    {
+        Cache::put("trilock_command_wait_{$deviceId}", true, $seconds);
+    }
+
+    public function isWaiting(Device $device): bool
+    {
+        return Cache::has("trilock_command_wait_{$device->id}");
+    }
+
     /** The command still waiting for this lock's next heartbeat, if any ('lock'|'unlock'). */
     public function pendingCommand(Device $device): ?string
     {
         return Cache::get(self::key($device->id))['command'] ?? null;
+    }
+
+    /** When to expect a queued command to take effect, for the message shown to the user. */
+    public function etaText(Device $device): string
+    {
+        return $this->isWaiting($device)
+            ? 'The status updates once the lock confirms it, usually within a couple of seconds.'
+            : 'The lock picks it up on its next check-in (within ~30s); the status updates when it does.';
     }
 
     public static function key(int $deviceId): string
@@ -72,13 +94,16 @@ class DoorCommandService
         // 1. Queue command, keyed to this specific device, for cloud / NAT-isolated ESP32
         //    polling via /api/heartbeat (works over the Internet, no inbound port needed).
         Cache::put(self::key($device->id), array_filter([
+            'id'            => (string) Str::uuid(), // lets the lock confirm it, and never run it twice
             'command'       => $command,
             'queued_at'     => now()->toDateTimeString(),
             'access_log_id' => $log?->id,
         ]), self::COMMAND_TTL);
 
-        // 2. Also attempt direct LAN push if this device's IP is reachable
-        if (!$device->ip_address) {
+        // 2. Also attempt direct LAN push if this device's IP is reachable - unless the lock
+        //    is already waiting for commands: from the cloud the push can only time out, and
+        //    whoever clicked the button would sit through it.
+        if (!$device->ip_address || $this->isWaiting($device)) {
             return ['success' => true, 'error' => null, 'queued' => true];
         }
 

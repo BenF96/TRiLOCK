@@ -136,6 +136,11 @@ class EnrollmentService
             throw new \RuntimeException('Invalid or expired enrollment session.');
         }
 
+        // Never delete or overwrite an account that existed before the session
+        if (self::isForExistingUser($session)) {
+            throw new \RuntimeException('This session enrolls an existing account - its details are edited on the Users page.');
+        }
+
         // If a user was previously saved for this session, clean it up first
         if ($session['user_id']) {
             User::find($session['user_id'])?->delete();
@@ -203,7 +208,7 @@ class EnrollmentService
             throw new \RuntimeException('Invalid PIN format received from keypad.');
         }
 
-        if ($this->pinInUse($plainPin)) {
+        if ($this->pinInUse($plainPin, $this->existingUserId($token))) {
             Cache::put(Esp32EnrollmentClient::pinCacheKey($token), [
                 'status'  => 'error',
                 'message' => 'This PIN is already assigned to another user.',
@@ -240,7 +245,7 @@ class EnrollmentService
             throw new \RuntimeException('Invalid or expired enrollment session.');
         }
 
-        if ($this->pinInUse($plainPin)) {
+        if ($this->pinInUse($plainPin, $this->existingUserId($token))) {
             throw new \RuntimeException('This PIN is already assigned to another user.');
         }
 
@@ -551,7 +556,34 @@ class EnrollmentService
                 . ' fingers were enrolled. Scan the second finger, or skip fingerprints.');
         }
 
-        DB::transaction(function () use ($session, $user, $token, $fingerprintIds) {
+        $existing = self::isForExistingUser($session);
+        if ($existing) {
+            if ($user->status !== User::STATUS_ACTIVE) {
+                throw new \RuntimeException("{$user->full_name}'s account is no longer active, so nothing was saved.");
+            }
+            if (!$fingerprintIds && !$session['rfid_uid'] && !$session['pin_hash']) {
+                throw new \RuntimeException('Nothing was enrolled. Scan at least one credential, or cancel.');
+            }
+        }
+        $replacedFingerprintIds = [];
+
+        DB::transaction(function () use ($session, $user, $token, $fingerprintIds, $existing, &$replacedFingerprintIds) {
+            // An existing account may already hold credentials: each kind enrolled now
+            // replaces the old one, each kind skipped is left as it was.
+            if ($existing) {
+                if ($fingerprintIds) {
+                    $replacedFingerprintIds = $user->fingerprints()->pluck('fingerprint_id')->all();
+                    $user->fingerprints()->delete();
+                }
+                if ($session['rfid_uid']) {
+                    // The bypass flag goes too, as when a card is reassigned (RfidController)
+                    $user->rfidCards()->where('status', 'active')->update(['status' => 'disabled', 'bypass_mfa' => false]);
+                }
+                if ($session['pin_hash']) {
+                    $user->accessPins()->where('status', 'active')->update(['status' => 'disabled']);
+                }
+            }
+
             // Fingerprints (both fingers)
             foreach ($fingerprintIds as $fingerprintId) {
                 // Guard against race-condition duplicates
@@ -596,7 +628,7 @@ class EnrollmentService
                 'fingerprint_ids' => $fingerprintIds,
                 'rfid_uid'       => $session['rfid_uid'],
                 'has_pin'        => !empty($session['pin_hash']),
-            ], "Enrollment committed successfully for {$user->full_name}");
+            ] + ($existing ? ['mode' => 'existing_user', 'replaced_fingerprint_ids' => $replacedFingerprintIds] : []), "Enrollment committed successfully for {$user->full_name}");
         });
 
         // Tell ESP32 enrollment is done
@@ -609,8 +641,8 @@ class EnrollmentService
         $this->destroySession($token);
 
         // Push the new user into the lock's offline cache now instead of on the next
-        // 5-minute periodic sync.
-        \App\Http\Controllers\UserController::notifyDevicesToSync();
+        // 5-minute periodic sync, and wipe any replaced fingerprints from its sensor.
+        \App\Http\Controllers\UserController::notifyDevicesToSync($replacedFingerprintIds);
 
         return $user->fresh(['activeRfidCard', 'activeFingerprints']);
     }
@@ -633,6 +665,38 @@ class EnrollmentService
             "Fingerprint re-enrollment started for {$user->full_name}");
 
         return $token;
+    }
+
+    /**
+     * Full wizard session (PIN, fingerprints, card) for an account that already exists -
+     * e.g. a faculty member who registered online, so they can open the door without their
+     * phone. Nothing about the account changes until commit; cancelling never deletes it.
+     */
+    public function startExistingUserSession(int $adminId, User $user, ?int $deviceId = null): string
+    {
+        if ($user->status !== User::STATUS_ACTIVE) {
+            throw new \RuntimeException("{$user->full_name}'s account isn't active. Approve or reactivate it first.");
+        }
+
+        $token = $this->startSession($adminId, $deviceId);
+        $this->updateSession($token, ['user_id' => $user->id, 'mode' => 'existing_user']);
+        $this->log($token, $adminId, $user->id, 'session', 'started', ['mode' => 'existing_user'],
+            "Door credential enrollment started for existing user {$user->full_name}");
+
+        return $token;
+    }
+
+    /** The session's user existed before it, so it must never be deleted with the session. */
+    private static function isForExistingUser(array $session): bool
+    {
+        return in_array($session['mode'] ?? null, ['replace_fingerprints', 'existing_user'], true);
+    }
+
+    private function existingUserId(string $token): ?int
+    {
+        $session = $this->getSession($token);
+
+        return $session && self::isForExistingUser($session) ? $session['user_id'] : null;
     }
 
     private static function isReplaceSession(array $session): bool
@@ -778,8 +842,8 @@ class EnrollmentService
         // Fingers scanned in this session never get committed - let the next scan wipe them
         $this->discardFingerprintSlots($session, self::sessionFingerprintIds($session));
 
-        // A replace-fingerprints session belongs to an existing user: never delete them
-        if ($session['user_id'] && !self::isReplaceSession($session)) {
+        // A session for an existing user: never delete them
+        if ($session['user_id'] && !self::isForExistingUser($session)) {
             $user = User::find($session['user_id']);
             if ($user) {
                 // Remove photo from storage
@@ -800,8 +864,8 @@ class EnrollmentService
         // referencing it made this insert fail (silently, see log()) and every cancel went
         // unrecorded. Keep the id in the payload instead.
         $this->log($token, $session['admin_id'] ?? null, null,
-            'cancel', 'rolled_back', self::isReplaceSession($session)
-                ? ['mode' => 'replace_fingerprints', 'user_id' => $session['user_id']]
+            'cancel', 'rolled_back', self::isForExistingUser($session)
+                ? ['mode' => $session['mode'], 'user_id' => $session['user_id']]
                 : ['deleted_user_id' => $session['user_id'] ?? null], $reason);
 
         $this->destroySession($token);
@@ -814,15 +878,17 @@ class EnrollmentService
      * posting the result. Only legacy PINs saved before offline_hash existed still need
      * the slow bcrypt comparison.
      */
-    private function pinInUse(string $plainPin): bool
+    private function pinInUse(string $plainPin, ?int $exceptUserId = null): bool
     {
+        $active = fn () => AccessPin::where('status', 'active')
+            ->when($exceptUserId, fn ($q, $id) => $q->where('user_id', '!=', $id));
         $offlineHash = hash('sha256', $plainPin.config('trilock.offline_pin_salt'));
 
-        if (AccessPin::where('status', 'active')->where('offline_hash', $offlineHash)->exists()) {
+        if ($active()->where('offline_hash', $offlineHash)->exists()) {
             return true;
         }
 
-        return AccessPin::where('status', 'active')->whereNull('offline_hash')->get()
+        return $active()->whereNull('offline_hash')->get()
             ->contains(fn ($p) => Hash::check($plainPin, $p->pin_code));
     }
 

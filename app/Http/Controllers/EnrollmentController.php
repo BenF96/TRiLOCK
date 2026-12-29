@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\User;
 use App\Services\EnrollmentService;
 use App\Services\Esp32EnrollmentClient;
 use Illuminate\Http\Request;
@@ -48,12 +49,22 @@ class EnrollmentController extends Controller
     // Wizard View
     // -------------------------------------------------------------------------
 
-    public function wizard()
+    /** ?user=ID enrolls an account that already exists (e.g. self-registered faculty). */
+    public function wizard(Request $request)
     {
+        $existing = null;
+        if ($request->filled('user')) {
+            $existing = User::with(['activeRfidCard', 'activeFingerprints', 'activePin'])->findOrFail((int) $request->query('user'));
+            if ($existing->status !== User::STATUS_ACTIVE) {
+                return redirect()->route('users.index')
+                    ->with('error', "{$existing->full_name}'s account isn't active. Approve or reactivate it first, then enroll them.");
+            }
+        }
+
         $mainControllers = \App\Models\Device::where('device_type', 'esp32_main')
             ->orderBy('device_name')->get();
 
-        return view('enrollment.wizard', compact('mainControllers'));
+        return view('enrollment.wizard', compact('mainControllers', 'existing'));
     }
 
     // -------------------------------------------------------------------------
@@ -64,10 +75,15 @@ class EnrollmentController extends Controller
     {
         $validated = $request->validate([
             'device_id' => 'nullable|exists:devices,id',
+            'user_id'   => 'nullable|integer|exists:users,id', // enroll this existing account
         ]);
 
         try {
-            $token = $this->service->startSession($request->user()->id, $validated['device_id'] ?? null);
+            $adminId  = $request->user()->id;
+            $deviceId = $validated['device_id'] ?? null;
+            $token = !empty($validated['user_id'])
+                ? $this->service->startExistingUserSession($adminId, User::findOrFail($validated['user_id']), $deviceId)
+                : $this->service->startSession($adminId, $deviceId);
             return response()->json(['status' => 'ok', 'session_token' => $token]);
         } catch (\Throwable $e) {
             return response()->json(['status' => 'error', 'message' => $e->getMessage()], 500);

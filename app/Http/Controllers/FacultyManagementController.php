@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AccessLog;
 use App\Models\User;
 use App\Notifications\FacultyDecisionNotification;
+use App\Support\RemoteUnlock;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Throwable;
@@ -41,13 +43,48 @@ class FacultyManagementController extends Controller
                     ->orWhereRaw('LOWER(email) LIKE ?', [$like])
                     ->orWhereRaw('LOWER(employee_student_id) LIKE ?', [$like]));
             })
-            ->with('approver')
+            ->with(['approver', 'activeRfidCard', 'activeFingerprints', 'activePin'])
             // Oldest registrations first in the queue; most recent first elsewhere
             ->orderBy('created_at', $tab === 'pending' ? 'asc' : 'desc')
             ->paginate(15)
             ->withQueryString();
 
         return view('faculty-manage.index', compact('tab', 'counts', 'faculty', 'search'));
+    }
+
+    /** Door activity of faculty members: remote unlocks from their dashboard and entries at the door. */
+    public function history(Request $request)
+    {
+        // Remote unlocks the lock never picked up stop showing as pending
+        RemoteUnlock::expireStale();
+
+        $filters = $request->validate([
+            'faculty' => 'nullable|integer',
+            'type'    => 'nullable|in:remote,door',
+            'result'  => 'nullable|in:unlocked,pending,not_delivered,denied',
+            'from'    => 'nullable|date',
+            'to'      => 'nullable|date',
+        ]);
+
+        $logs = AccessLog::with(['user', 'device'])
+            ->whereHas('user', fn ($q) => $q->where('role', 'faculty'))
+            ->when($filters['faculty'] ?? null, fn ($q, $id) => $q->where('user_id', $id))
+            ->when($filters['type'] ?? null, fn ($q, $type) => $q
+                ->where('authentication_method', $type === 'remote' ? '=' : '!=', 'manual_remote'))
+            ->when($filters['result'] ?? null, fn ($q, $result) => $result === 'denied'
+                ? $q->where('access_type', 'denied')
+                : $q->where('access_type', 'entry')->where('door_status', $result))
+            ->when($filters['from'] ?? null, fn ($q, $from) => $q->whereDate('date', '>=', $from))
+            ->when($filters['to'] ?? null, fn ($q, $to) => $q->whereDate('date', '<=', $to))
+            ->orderByDesc('created_at')->orderByDesc('id')
+            ->paginate(20)
+            ->withQueryString();
+
+        return view('faculty-manage.history', [
+            'logs'    => $logs,
+            'filters' => $filters,
+            'faculty' => User::where('role', 'faculty')->orderBy('last_name')->orderBy('first_name')->get(),
+        ]);
     }
 
     public function approve(User $user)

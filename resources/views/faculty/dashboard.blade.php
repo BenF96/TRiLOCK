@@ -3,7 +3,7 @@
 @section('title', 'Faculty Dashboard')
 
 @section('content')
-<div x-data="facultyDoor(@js($devices), @js($lastUnlock))"
+<div x-data="facultyDoor(@js($devices), @js($myUnlocks))"
      class="space-y-6">
 
     <div x-show="sessionExpired" x-cloak class="p-4 rounded-2xl border text-sm bg-amber-950/60 border-amber-500/40 text-amber-200">
@@ -49,7 +49,7 @@
                 </p>
             @else
                 <form method="POST" action="{{ route('faculty.unlock') }}" class="flex flex-wrap items-center justify-center gap-3"
-                      @submit="if (!confirm('Unlock ' + (selected()?.name ?? 'the door') + ' now?')) $event.preventDefault(); else submitting = true">
+                      @submit.prevent="unlock($event.target)">
                     @csrf
 
                     @if($mainControllers->count() > 1)
@@ -62,12 +62,13 @@
                         <input type="hidden" name="device_id" value="{{ $mainControllers->first()->id }}">
                     @endif
 
-                    <button type="submit" :disabled="submitting || !selectedOnline()"
+                    <button type="submit" :disabled="submitting || waiting() || !selectedOnline()"
                             class="px-8 py-3.5 bg-linear-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold text-sm rounded-xl shadow-lg shadow-emerald-500/20 transition transform active:scale-95 flex items-center gap-2 cursor-pointer">
-                        <i class="fa-solid" :class="submitting ? 'fa-spinner fa-spin' : 'fa-key'"></i>
-                        <span x-text="submitting ? 'Sending…' : 'Unlock Door'">Unlock Door</span>
+                        <i class="fa-solid" :class="submitting || waiting() ? 'fa-spinner fa-spin' : 'fa-key'"></i>
+                        <span x-text="submitting ? 'Sending…' : (waiting() ? 'Unlocking…' : 'Unlock Door')">Unlock Door</span>
                     </button>
                 </form>
+                <p x-show="error" x-cloak x-text="error" role="alert" class="text-xs text-rose-300 font-mono text-center"></p>
                 <p x-show="!selectedOnline()" x-cloak class="text-xs text-amber-400 font-mono text-center">
                     <span x-text="selected()?.name ?? 'The door controller'"></span> is offline, so it can't be unlocked remotely right now.
                 </p>
@@ -115,20 +116,18 @@
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-800/50">
-                        @forelse($myUnlocks as $log)
+                        <template x-for="u in recent" :key="u.id">
                             <tr>
-                                <td class="py-2.5 px-2 font-mono text-xs text-slate-300">{{ $log->created_at?->format('Y-m-d') }}</td>
-                                <td class="py-2.5 px-2 font-mono text-xs text-slate-300">{{ $log->created_at?->format('H:i:s') }}</td>
-                                <td class="py-2.5 px-2 text-xs text-slate-300">{{ $log->device?->device_name ?? '—' }}</td>
-                                <td class="py-2.5 px-2 text-xs font-mono font-bold {{ match ($log->door_status) { 'unlocked' => 'text-emerald-300', 'pending' => 'text-amber-300', 'not_delivered' => 'text-rose-300', default => 'text-slate-400' } }}">
-                                    {{ \App\Support\RemoteUnlock::label($log->door_status) }}
-                                </td>
+                                <td class="py-2.5 px-2 font-mono text-xs text-slate-300" x-text="u.date"></td>
+                                <td class="py-2.5 px-2 font-mono text-xs text-slate-300" x-text="u.at"></td>
+                                <td class="py-2.5 px-2 text-xs text-slate-300" x-text="u.door ?? '—'"></td>
+                                <td class="py-2.5 px-2 text-xs font-mono font-bold" x-text="u.label"
+                                    :class="{'pending':'text-amber-300','unlocked':'text-emerald-300','not_delivered':'text-rose-300'}[u.state] || 'text-slate-400'"></td>
                             </tr>
-                        @empty
-                            <tr>
-                                <td colspan="4" class="py-6 text-center text-xs text-slate-500">You haven't unlocked the door from here yet.</td>
-                            </tr>
-                        @endforelse
+                        </template>
+                        <tr x-show="recent.length === 0" x-cloak>
+                            <td colspan="4" class="py-6 text-center text-xs text-slate-500">You haven't unlocked the door from here yet.</td>
+                        </tr>
                     </tbody>
                 </table>
             </div>
@@ -140,11 +139,17 @@
 
 @push('scripts')
 <script>
-function facultyDoor(initialDevices, initialLastUnlock) {
+// How often to refresh: quickly while an unlock is on its way, otherwise often enough to feel live
+const POLL_PENDING_MS = 1000, POLL_IDLE_MS = 3000;
+
+function facultyDoor(initialDevices, initialRecent) {
     return {
         devices: initialDevices,
         selectedId: initialDevices.length ? initialDevices[0].id : null,
-        lastUnlock: initialLastUnlock,
+        recent: initialRecent,
+        lastUnlock: initialRecent[0] ?? null,
+        error: '',
+        requestNo: 0,
         lastRefreshed: null,
         submitting: false,
         sessionExpired: false,
@@ -152,30 +157,71 @@ function facultyDoor(initialDevices, initialLastUnlock) {
 
         init() {
             this.poll();
-            this.timer = setInterval(() => this.poll(), 10000);
             // Don't keep polling from a background tab; catch up when it's shown again
             document.addEventListener('visibilitychange', () => { if (!document.hidden) this.poll(); });
         },
 
+        // One refresh at a time: the next is scheduled when this one finishes, so a slow
+        // server never piles requests up.
         poll() {
+            clearTimeout(this.timer);
             if (document.hidden || this.sessionExpired) return;
+            const no = ++this.requestNo;
             fetch(@js(route('faculty.status')), { headers: { Accept: 'application/json' } })
-                .then(r => {
-                    // Signed out / session expired: the middleware answers 401/403/419, or
-                    // the request gets redirected to the sign-in page
-                    if (r.redirected || [401, 403, 419].includes(r.status)) {
-                        this.sessionExpired = true;
-                        clearInterval(this.timer);
-                        return Promise.reject('session');
-                    }
-                    return r.ok ? r.json() : Promise.reject(r.status);
-                })
-                .then(data => {
-                    this.devices = data.devices;
-                    this.lastUnlock = data.last_unlock;
-                    this.lastRefreshed = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-                })
-                .catch(() => { /* keep last known state on a transient network drop */ });
+                .then(r => this.read(r))
+                // Ignore a reply that an unlock or a newer refresh has overtaken
+                .then(({ ok, data }) => { if (ok && no === this.requestNo) this.apply(data); })
+                .catch(() => { /* keep last known state on a transient network drop */ })
+                .finally(() => { if (no === this.requestNo) this.schedule(); });
+        },
+
+        schedule() {
+            clearTimeout(this.timer);
+            this.timer = setTimeout(() => this.poll(), this.waiting() ? POLL_PENDING_MS : POLL_IDLE_MS);
+        },
+
+        // Signed out / session expired: the middleware answers 401/403/419, or the request
+        // gets redirected to the sign-in page
+        async read(r) {
+            if (r.redirected || [401, 403, 419].includes(r.status)) {
+                this.sessionExpired = true;
+                throw new Error('session');
+            }
+            return { ok: r.ok, status: r.status, data: await r.json().catch(() => ({})) };
+        },
+
+        apply(data) {
+            this.devices = data.devices;
+            this.recent = data.recent;
+            this.lastUnlock = data.last_unlock;
+            this.lastRefreshed = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        },
+
+        waiting() {
+            return this.lastUnlock?.state === 'pending';
+        },
+
+        async unlock(form) {
+            if (this.submitting || this.waiting()) return;
+            if (!confirm('Unlock ' + (this.selected()?.name ?? 'the door') + ' now?')) return;
+
+            this.submitting = true;
+            this.error = '';
+            clearTimeout(this.timer);
+            this.requestNo++; // a refresh already on its way predates this unlock
+            try {
+                const { ok, status, data } = await this.read(await fetch(form.action, {
+                    method: 'POST', body: new FormData(form), headers: { Accept: 'application/json' },
+                }));
+                if (ok) this.apply(data);
+                else this.error = status === 429 ? 'Too many unlocks in a row. Wait a minute and try again.'
+                                                 : (data.message || 'The unlock could not be sent. Try again.');
+            } catch (e) {
+                if (!this.sessionExpired) this.error = "Couldn't reach the server, so the unlock may not have been sent. Check the result below before trying again.";
+            } finally {
+                this.submitting = false;
+                this.schedule();
+            }
         },
 
         selected() {

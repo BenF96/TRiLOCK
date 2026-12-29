@@ -89,7 +89,7 @@ class DoorLockController extends Controller
             return back()->with('warning', "{$device->device_name} is offline. The unlock is cancelled unless the lock checks in within a minute - the access log shows whether it was delivered.");
         }
 
-        return back()->with('success', 'Unlock sent. The lock picks it up on its next check-in (within ~30s); the status updates when it does.');
+        return back()->with('success', 'Unlock sent. ' . app(DoorCommandService::class)->etaText($device));
     }
 
     public function lock(Request $request)
@@ -128,6 +128,6 @@ class DoorLockController extends Controller
             return back()->with('success', 'Door locked remotely.');
         }
 
-        return back()->with('success', 'Lock sent. The lock picks it up on its next check-in (within ~30s); the status updates when it does.');
+        return back()->with('success', 'Lock sent. ' . app(DoorCommandService::class)->etaText($device));
     }
 }

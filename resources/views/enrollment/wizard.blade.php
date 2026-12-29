@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('header_title', 'Enroll New User (Hardware Required)')
+@section('header_title', $existing ? 'Enroll Door Access' : 'Enroll New User (Hardware Required)')
 
 @push('styles')
 <style>
@@ -106,12 +106,18 @@
                 <span class="w-8 h-8 rounded-lg bg-cyan-500/15 flex items-center justify-center shrink-0">
                     <i class="fa-solid fa-microchip text-cyan-400 text-sm"></i>
                 </span>
-                Hardware-Required User Enrollment
+                {{ $existing ? "Enroll door access: {$existing->full_name}" : 'Hardware-Required User Enrollment' }}
             </h1>
-            <p class="text-slate-400 text-xs mt-1 ml-10">Directly enroll user PIN, Fingerprint, and RFID card via ESP32 hardware peripherals.</p>
+            <p class="text-slate-400 text-xs mt-1 ml-10">
+                @if($existing)
+                    Add a PIN, fingerprints and card to this account, so they can open the door without their phone. A credential you enroll replaces their old one; one you skip stays as it is.
+                @else
+                    Directly enroll user PIN, Fingerprint, and RFID card via ESP32 hardware peripherals.
+                @endif
+            </p>
         </div>
-        <a href="{{ route('users.index') }}" class="text-xs font-semibold text-slate-500 hover:text-white transition-colors mt-1">
-            <i class="fa-solid fa-arrow-left mr-1"></i>Users
+        <a href="{{ $existing?->role === 'faculty' ? route('faculty-manage.index', ['tab' => 'active']) : route('users.index') }}" class="text-xs font-semibold text-slate-500 hover:text-white transition-colors mt-1">
+            <i class="fa-solid fa-arrow-left mr-1"></i>{{ $existing?->role === 'faculty' ? 'Manage Faculty' : 'Users' }}
         </a>
     </div>
 
@@ -296,7 +302,7 @@
         </div>
 
         <div class="flex justify-between pt-3 border-t border-slate-800/60">
-            <button id="btn1_back" @click="currentStep=0" :disabled="pinState==='scanning'" class="btn-ghost">
+            <button id="btn1_back" x-show="!existingId" @click="currentStep=0" :disabled="pinState==='scanning'" class="btn-ghost">
                 <i class="fa-solid fa-arrow-left"></i> Back
             </button>
             <button id="btn1_skip" @click="skipPin()" :disabled="pinState==='scanning'" class="btn-outline">Skip PIN</button>
@@ -468,27 +474,27 @@
                         <i class="fa-solid fa-check-circle text-emerald-400 text-xs"></i>
                         <span class="text-xs text-emerald-300 font-semibold">Enrolled (Keypad)</span>
                     </div>
-                    <span x-show="pinState!=='done'" class="text-xs text-slate-600">Skipped</span>
+                    <span x-show="pinState!=='done'" class="text-xs text-slate-600" x-text="has.pin?'Keeps current':'Skipped'"></span>
                 </div>
                 <div>
                     <p class="review-label">Fingerprint IDs</p>
                     <span x-show="fp.state==='done'" class="text-sm font-mono font-bold text-cyan-300" x-text="fp.ids.map(id=>'#'+id).join(', ')"></span>
-                    <span x-show="fp.state!=='done'" class="text-xs text-slate-600">Skipped</span>
+                    <span x-show="fp.state!=='done'" class="text-xs text-slate-600" x-text="has.fp?'Keeps current':'Skipped'"></span>
                 </div>
                 <div>
                     <p class="review-label">RFID UID</p>
                     <span x-show="rfid.uid" class="text-sm font-mono font-bold text-violet-300" x-text="rfid.uid"></span>
-                    <span x-show="!rfid.uid" class="text-xs text-slate-600">Skipped</span>
+                    <span x-show="!rfid.uid" class="text-xs text-slate-600" x-text="has.rfid?'Keeps current':'Skipped'"></span>
                 </div>
             </div>
         </div>
 
         {{-- The door requires all three factors together, so ANY skipped one blocks access --}}
-        <div x-show="pinState!=='done'||fp.state!=='done'||!rfid.uid"
+        <div x-show="missing().length"
              class="flex items-center gap-2 p-3 rounded-xl bg-amber-900/20 border border-amber-700/30 text-xs text-amber-300">
             <i class="fa-solid fa-triangle-exclamation text-amber-400 shrink-0"></i>
             <span>
-                <span x-text="[pinState!=='done'?'PIN':null, fp.state!=='done'?'Fingerprint':null, !rfid.uid?'RFID card':null].filter(Boolean).join(', ')"></span>
+                <span x-text="missing().join(', ')"></span>
                 not enrolled — the door requires PIN + fingerprint + RFID together, so this user can't unlock it until the missing credential(s) are assigned.
             </span>
         </div>
@@ -499,7 +505,7 @@
                     class="btn-primary bg-linear-to-r from-emerald-600 to-emerald-500 hover:from-emerald-500 hover:to-emerald-400 text-white shadow-lg shadow-emerald-900/30">
                 <i x-show="busy" class="fa-solid fa-circle-notch fa-spin"></i>
                 <i x-show="!busy" class="fa-solid fa-floppy-disk"></i>
-                <span x-text="busy?'Saving...':'Confirm & Save User'"></span>
+                <span x-text="busy?'Saving...':(existingId?'Save Door Access':'Confirm & Save User')"></span>
             </button>
         </div>
     </div>
@@ -551,7 +557,7 @@
                class="btn-primary bg-cyan-600 hover:bg-cyan-500 text-white">
                 <i class="fa-solid fa-users"></i> View All Users
             </a>
-            <button id="btn5_another" @click="reset()"
+            <button id="btn5_another" x-show="!existingId" @click="reset()"
                     class="btn-ghost flex items-center gap-2">
                 <i class="fa-solid fa-user-plus"></i> Enroll Another
             </button>
@@ -562,7 +568,7 @@
     <div x-show="currentStep<5&&token" class="mt-4 text-center">
         <button id="btn_cancel" @click="cancelEnrollment()" :disabled="busy"
                 class="text-xs text-slate-600 hover:text-red-400 transition-colors font-semibold">
-            <i class="fa-solid fa-xmark mr-1"></i>Cancel Enrollment &amp; Discard All Data
+            <i class="fa-solid fa-xmark mr-1"></i>{{ $existing ? 'Cancel (the account and its current credentials are kept)' : 'Cancel Enrollment & Discard All Data' }}
         </button>
     </div>
 
@@ -577,7 +583,7 @@ function enrollWizard() {
     return {
         // Core state
         steps: ['User Info','Keypad PIN','Fingerprint','RFID','Review','Done'],
-        currentStep: 0,
+        currentStep: {{ $existing ? 1 : 0 }},
         token: null,
         busy: false,
         banner: null,
@@ -588,8 +594,15 @@ function enrollWizard() {
         deviceId: {{ $mainControllers->count() === 1 ? $mainControllers->first()->id : 'null' }},
         needsDeviceSelection: {{ $mainControllers->count() > 1 ? 'true' : 'false' }},
 
+        // Enrolling an account that already exists: its details are fixed (step 0 is skipped),
+        // and `has` is what it can already use at the door
+        existingId: @js($existing?->id),
+        has: @js(['pin' => (bool) $existing?->activePin, 'fp' => (bool) $existing?->activeFingerprints->isNotEmpty(), 'rfid' => (bool) $existing?->activeRfidCard]),
+
         // User form
-        f: { employee_student_id:'', first_name:'', middle_name:'', last_name:'', email:'', role:'student', status:'active', photo:null },
+        f: @js($existing
+            ? $existing->only(['employee_student_id', 'first_name', 'middle_name', 'last_name', 'email', 'role', 'status']) + ['photo' => null]
+            : ['employee_student_id' => '', 'first_name' => '', 'middle_name' => '', 'last_name' => '', 'email' => '', 'role' => 'student', 'status' => 'active', 'photo' => null]),
         err: {},
 
         // PIN Keypad state
@@ -630,7 +643,7 @@ function enrollWizard() {
 
         async startSession() {
             try {
-                const r = await this.ajax('{{ route("enroll.session.start") }}', { device_id: this.deviceId });
+                const r = await this.ajax('{{ route("enroll.session.start") }}', { device_id: this.deviceId, user_id: this.existingId });
                 if (r.status === 'ok') this.token = r.session_token;
                 else this.banner = r.message || 'Failed to create enrollment session.';
             } catch(e) {
@@ -638,7 +651,16 @@ function enrollWizard() {
             }
         },
 
-        jumpTo(i) { if (i < this.currentStep) this.currentStep = i; },
+        jumpTo(i) { if (i < this.currentStep && !(this.existingId && i === 0)) this.currentStep = i; },
+
+        // Factors the user still won't have after saving - the door needs all three
+        missing() {
+            return [
+                this.pinState !== 'done' && !this.has.pin ? 'PIN' : null,
+                this.fp.state !== 'done' && !this.has.fp ? 'Fingerprint' : null,
+                !this.rfid.uid && !this.has.rfid ? 'RFID card' : null,
+            ].filter(Boolean);
+        },
 
         // ── Step 0 ────────────────────────────────────────────────────────
         async step0Submit() {
@@ -900,12 +922,12 @@ function enrollWizard() {
 
         // ── Cancel ────────────────────────────────────────────────────────
         async cancelEnrollment() {
-            if (!confirm('Cancel enrollment? All data will be discarded.')) return;
+            if (!confirm(this.existingId ? 'Cancel enrollment? Anything scanned now is discarded. The account is not changed.' : 'Cancel enrollment? All data will be discarded.')) return;
             this.busy = true;
             try {
                 await this.ajax('{{ route("enroll.cancel") }}', { session_token:this.token });
             } finally {
-                window.location.href = '{{ route("users.index") }}';
+                window.location.href = '{{ $existing?->role === 'faculty' ? route("faculty-manage.index", ["tab" => "active"]) : route("users.index") }}';
             }
         },
 

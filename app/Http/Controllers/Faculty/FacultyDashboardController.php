@@ -31,8 +31,7 @@ class FacultyDashboardController extends Controller
         return view('faculty.dashboard', [
             'mainControllers' => $mainControllers,
             'devices'         => $this->deviceStates($mainControllers),
-            'myUnlocks'       => $myUnlocks,
-            'lastUnlock'      => $myUnlocks->first() ? $this->unlockRow($myUnlocks->first()) : null,
+            'myUnlocks'       => $myUnlocks->map(fn ($log) => $this->unlockRow($log))->all(),
         ]);
     }
 
@@ -45,11 +44,12 @@ class FacultyDashboardController extends Controller
         RemoteUnlock::expireStale();
 
         $mainControllers = Device::where('device_type', 'esp32_main')->orderBy('device_name')->get();
-        $last = $this->myUnlocks(1)->first();
+        $recent = $this->myUnlocks(10)->map(fn ($log) => $this->unlockRow($log))->all();
 
         return response()->json([
             'devices'     => $this->deviceStates($mainControllers),
-            'last_unlock' => $last ? $this->unlockRow($last) : null,
+            'last_unlock' => $recent[0] ?? null,
+            'recent'      => $recent,
         ]);
     }
 
@@ -59,7 +59,7 @@ class FacultyDashboardController extends Controller
         $mainControllers = Device::where('device_type', 'esp32_main')->orderBy('device_name')->get();
 
         if ($mainControllers->isEmpty()) {
-            return back()->with('error', 'No door controller is registered yet. Ask an administrator to set one up.');
+            return $this->reply($request, 'error', 'No door controller is registered yet. Ask an administrator to set one up.');
         }
 
         // With more than one door, faculty must say which one - never guess.
@@ -74,18 +74,18 @@ class FacultyDashboardController extends Controller
             : $mainControllers->firstWhere('id', (int) ($validated['device_id'] ?? 0));
 
         if (!$device) {
-            return back()->with('error', 'Select which door to unlock.');
+            return $this->reply($request, 'error', 'Select which door to unlock.');
         }
 
         // An offline lock would only get the unlock if it checked in within a minute -
         // and an unlock landing later, with nobody at the door, is worse than none.
         if (!$device->isOnline()) {
-            return back()->with('error', "{$device->device_name} is offline, so the unlock was not sent. Try again once it is back online.");
+            return $this->reply($request, 'error', "{$device->device_name} is offline, so the unlock was not sent. Try again once it is back online.");
         }
 
         // An administrator's lock that hasn't reached the door yet wins over a faculty unlock
         if ($doors->pendingCommand($device) === 'lock') {
-            return back()->with('error', "An administrator just locked {$device->device_name}. Try again in a minute.");
+            return $this->reply($request, 'error', "An administrator just locked {$device->device_name}. Try again in a minute.");
         }
 
         $log = AccessLog::create([
@@ -103,10 +103,23 @@ class FacultyDashboardController extends Controller
         $result = $doors->unlock($device, $log);
 
         if (empty($result['queued'])) {
-            return back()->with('success', "{$device->device_name} unlocked. It relocks automatically once the door is opened and closed again.");
+            return $this->reply($request, 'success', "{$device->device_name} unlocked. It relocks automatically once the door is opened and closed again.");
         }
 
-        return back()->with('success', "Unlock sent to {$device->device_name}. It unlocks at the lock's next check-in (within ~30s) - the status below confirms it. If the lock doesn't check in within a minute, the unlock is cancelled.");
+        return $this->reply($request, 'success', "Unlock sent to {$device->device_name}. {$doors->etaText($device)} If the lock doesn't respond within a minute, the unlock is cancelled.");
+    }
+
+    /** JSON for the page's live unlock button; a redirect with a message without JavaScript. */
+    private function reply(Request $request, string $type, string $message)
+    {
+        if (!$request->expectsJson()) {
+            return back()->with($type, $message);
+        }
+
+        return response()->json(
+            ['message' => $message] + ($type === 'success' ? $this->status()->getData(true) : []),
+            $type === 'success' ? 200 : 409
+        );
     }
 
     private function myUnlocks(int $limit)
@@ -126,6 +139,7 @@ class FacultyDashboardController extends Controller
             'door'   => $log->device?->device_name,
             'state'  => $log->door_status,
             'label'  => RemoteUnlock::label($log->door_status),
+            'date'   => $log->created_at?->format('Y-m-d'),
             'at'     => $log->created_at?->format('H:i:s'),
         ];
     }
