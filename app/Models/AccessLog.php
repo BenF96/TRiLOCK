@@ -51,6 +51,16 @@ class AccessLog extends Model
         'offline_no_match',
     ];
 
+    /** authentication_method -> [label, icon]. A denied attempt is stored as 'unauthorized'. */
+    public const METHODS = [
+        'manual_remote'        => ['Remote unlock (dashboard)', 'fa-globe'],
+        'multi_factor'         => ['Card + fingerprint + PIN', 'fa-shield-halved'],
+        'multi_factor_offline' => ['Card + fingerprint + PIN (offline)', 'fa-plug-circle-xmark'],
+        'rfid_bypass'          => ['Bypass card', 'fa-bolt'],
+        'rfid_bypass_offline'  => ['Bypass card (offline)', 'fa-bolt'],
+        'unauthorized'         => ['Attempt at the door', 'fa-door-closed'],
+    ];
+
     protected $fillable = [
         'user_id',
         'authentication_method',

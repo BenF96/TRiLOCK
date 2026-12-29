@@ -3,7 +3,7 @@
 @section('title', 'Faculty Dashboard')
 
 @section('content')
-<div x-data="facultyDoor(@js($devices), @js($myUnlocks), @js($myCaptures))"
+<div x-data="facultyDoor(@js($devices), @js($myUnlocks), @js($myCaptures), @js($lastUnlock))"
      class="space-y-6">
 
     <div x-show="sessionExpired" x-cloak class="p-4 rounded-2xl border text-sm bg-amber-950/60 border-amber-500/40 text-amber-200">
@@ -36,7 +36,7 @@
         <div x-show="lastUnlock" x-cloak class="mb-5 text-center text-xs font-mono"
              :class="{'pending':'text-amber-300','unlocked':'text-emerald-300','not_delivered':'text-rose-300'}[lastUnlock?.state] || 'text-slate-400'">
             <i class="fa-solid mr-1" :class="{'pending':'fa-spinner fa-spin','unlocked':'fa-circle-check','not_delivered':'fa-circle-xmark'}[lastUnlock?.state] || 'fa-circle-info'"></i>
-            Your last unlock<span x-text="lastUnlock?.door ? ' (' + lastUnlock.door + ')' : ''"></span>
+            Your last unlock from this page<span x-text="lastUnlock?.door ? ' (' + lastUnlock.door + ')' : ''"></span>
             at <span x-text="lastUnlock?.at"></span>: <span class="font-bold" x-text="lastUnlock?.label"></span>
             <span x-show="lastUnlock?.state === 'not_delivered'"> - the lock didn't receive it.</span>
         </div>
@@ -103,7 +103,7 @@
         <!-- My recent unlocks -->
         <section class="md:col-span-2 p-6 rounded-3xl glass-card border border-slate-800/80 shadow-xl">
             <h3 class="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2 mb-4">
-                <i class="fa-solid fa-clock-rotate-left text-teal-400"></i> My Recent Manual Unlocks
+                <i class="fa-solid fa-clock-rotate-left text-teal-400"></i> My Recent Unlocks
             </h3>
             <div class="overflow-x-auto">
                 <table class="w-full text-left text-sm">
@@ -112,6 +112,7 @@
                             <th class="py-2.5 px-2">Date</th>
                             <th class="py-2.5 px-2">Time</th>
                             <th class="py-2.5 px-2">Door</th>
+                            <th class="py-2.5 px-2">How</th>
                             <th class="py-2.5 px-2">Result</th>
                         </tr>
                     </thead>
@@ -121,19 +122,59 @@
                                 <td class="py-2.5 px-2 font-mono text-xs text-slate-300" x-text="u.date"></td>
                                 <td class="py-2.5 px-2 font-mono text-xs text-slate-300" x-text="u.at"></td>
                                 <td class="py-2.5 px-2 text-xs text-slate-300" x-text="u.door ?? '—'"></td>
-                                <td class="py-2.5 px-2 text-xs font-mono font-bold" x-text="u.label"
-                                    :class="{'pending':'text-amber-300','unlocked':'text-emerald-300','not_delivered':'text-rose-300'}[u.state] || 'text-slate-400'"></td>
+                                <td class="py-2.5 px-2 text-xs text-slate-300" x-text="u.how"></td>
+                                <td class="py-2.5 px-2 text-xs font-mono font-bold"
+                                    :class="{'pending':'text-amber-300','unlocked':'text-emerald-300','not_delivered':'text-rose-300','denied':'text-rose-300'}[u.state] || 'text-slate-400'">
+                                    <span x-text="u.label"></span>
+                                    <span x-show="u.reason" x-text="u.reason" class="block text-[11px] font-normal"></span>
+                                </td>
                             </tr>
                         </template>
                         <tr x-show="recent.length === 0" x-cloak>
-                            <td colspan="4" class="py-6 text-center text-xs text-slate-500">You haven't unlocked the door from here yet.</td>
+                            <td colspan="5" class="py-6 text-center text-xs text-slate-500">You haven't unlocked the door yet.</td>
                         </tr>
                     </tbody>
                 </table>
             </div>
-            <p class="mt-3 text-[11px] text-slate-500">Every manual unlock is recorded in the access log under your name, with the IP address it came from.</p>
+            <p class="mt-3 text-[11px] text-slate-500">Unlocks from this page and with your card, fingerprint and PIN at the door. All are recorded in the access log under your name; unlocks from this page include the IP address they came from.</p>
         </section>
     </div>
+
+    <!-- My door enrollment: what this faculty member can use at the lock -->
+    <section class="p-6 rounded-3xl glass-card border border-slate-800/80 shadow-xl">
+        <div class="flex items-center justify-between gap-3 mb-4">
+            <h3 class="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-2">
+                <i class="fa-solid fa-id-badge text-teal-400"></i> My Door Enrollment
+            </h3>
+            <span class="px-2.5 py-1 rounded-lg border text-[11px] font-bold {{ $enrollment['can_open'] ? 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30' : 'bg-amber-500/15 text-amber-300 border-amber-500/40' }}">
+                {{ $enrollment['can_open'] ? 'Ready' : 'Incomplete' }}
+            </span>
+        </div>
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-4">
+            @foreach($enrollment['items'] as $item)
+                <div class="p-4 rounded-2xl border border-slate-800 bg-slate-900/60">
+                    <p class="text-sm font-semibold text-white flex items-center gap-2">
+                        <i class="fa-solid {{ $item['icon'] }} {{ $item['enrolled'] ? 'text-emerald-400' : 'text-slate-600' }}"></i> {{ $item['name'] }}
+                    </p>
+                    @if($item['enrolled'])
+                        <p class="mt-2 text-xs font-mono text-slate-300">{{ $item['detail'] }}</p>
+                        @if($item['since'])<p class="text-[11px] font-mono text-slate-500">Since {{ $item['since'] }}</p>@endif
+                    @else
+                        <p class="mt-2 text-xs font-mono text-amber-300">Not enrolled</p>
+                    @endif
+                </div>
+            @endforeach
+            {{-- Granted by an admin, not a credential: without it the door just needs all three --}}
+            <div class="p-4 rounded-2xl border border-slate-800 bg-slate-900/60">
+                <p class="text-sm font-semibold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-bolt {{ $enrollment['bypass'] ? 'text-emerald-400' : 'text-slate-600' }}"></i> RFID bypass
+                </p>
+                <p class="mt-2 text-xs font-mono {{ $enrollment['bypass'] ? 'text-emerald-300' : 'text-slate-300' }}">{{ $enrollment['bypass'] ? 'Allowed' : 'Not allowed' }}</p>
+                <p class="text-[11px] font-mono text-slate-500">{{ $enrollment['bypass'] ? 'Card only, no fingerprint or PIN' : 'Card, fingerprint and PIN needed' }}</p>
+            </div>
+        </div>
+        <p class="mt-3 text-[11px] text-slate-400">{{ $enrollment['message'] }}</p>
+    </section>
 
     <!-- My camera feed: door camera photos of this faculty member's own attempts -->
     <section class="p-6 rounded-3xl glass-card border border-slate-800/80 shadow-xl">
@@ -165,13 +206,13 @@
 // How often to refresh: quickly while an unlock is on its way, otherwise often enough to feel live
 const POLL_PENDING_MS = 1000, POLL_IDLE_MS = 3000;
 
-function facultyDoor(initialDevices, initialRecent, initialCaptures) {
+function facultyDoor(initialDevices, initialRecent, initialCaptures, initialLastUnlock) {
     return {
         devices: initialDevices,
         selectedId: initialDevices.length ? initialDevices[0].id : null,
         recent: initialRecent,
         captures: initialCaptures,
-        lastUnlock: initialRecent[0] ?? null,
+        lastUnlock: initialLastUnlock,
         error: '',
         requestNo: 0,
         lastRefreshed: null,

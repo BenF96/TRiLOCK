@@ -3,13 +3,7 @@
 @section('header_title', 'Faculty History')
 
 @php
-    $methods = [
-        'manual_remote'        => ['Remote unlock (dashboard)', 'fa-globe'],
-        'multi_factor'         => ['Card + fingerprint + PIN', 'fa-shield-halved'],
-        'multi_factor_offline' => ['Card + fingerprint + PIN (offline)', 'fa-plug-circle-xmark'],
-        'rfid_bypass'          => ['Bypass card', 'fa-bolt'],
-        'rfid_bypass_offline'  => ['Bypass card (offline)', 'fa-bolt'],
-    ];
+    $methods = \App\Models\AccessLog::METHODS;
     $label = 'block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1.5';
     $input = 'w-full px-3.5 py-2.5 glass-input rounded-xl text-white text-xs';
 @endphp

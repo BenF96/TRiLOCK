@@ -5,11 +5,13 @@ namespace App\Http\Controllers\Faculty;
 use App\Http\Controllers\Controller;
 use App\Models\AccessLog;
 use App\Models\Device;
+use App\Models\Fingerprint;
 use App\Services\DoorCommandService;
 use App\Support\DisplayFormat;
 use App\Support\DoorState;
 use App\Support\RemoteUnlock;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Auth;
 
 /**
@@ -27,13 +29,14 @@ class FacultyDashboardController extends Controller
         RemoteUnlock::expireStale();
 
         $mainControllers = Device::where('device_type', 'esp32_main')->orderBy('device_name')->get();
-        $myUnlocks = $this->myUnlocks(10);
 
         return view('faculty.dashboard', [
             'mainControllers' => $mainControllers,
             'devices'         => $this->deviceStates($mainControllers),
-            'myUnlocks'       => $myUnlocks->map(fn ($log) => $this->unlockRow($log))->all(),
+            'myUnlocks'       => $this->myRecent(),
+            'lastUnlock'      => $this->myLastRemoteUnlock(),
             'myCaptures'      => $this->myCaptures(),
+            'enrollment'      => $this->myEnrollment(),
         ]);
     }
 
@@ -46,12 +49,11 @@ class FacultyDashboardController extends Controller
         RemoteUnlock::expireStale();
 
         $mainControllers = Device::where('device_type', 'esp32_main')->orderBy('device_name')->get();
-        $recent = $this->myUnlocks(10)->map(fn ($log) => $this->unlockRow($log))->all();
 
         return response()->json([
             'devices'     => $this->deviceStates($mainControllers),
-            'last_unlock' => $recent[0] ?? null,
-            'recent'      => $recent,
+            'last_unlock' => $this->myLastRemoteUnlock(),
+            'recent'      => $this->myRecent(),
             'captures'    => $this->myCaptures(),
         ]);
     }
@@ -125,14 +127,65 @@ class FacultyDashboardController extends Controller
         );
     }
 
-    private function myUnlocks(int $limit)
+    /** Their latest unlocks: from this page and with their credentials at the door. */
+    private function myRecent(): array
     {
         return AccessLog::with('device')
             ->where('user_id', Auth::id())
+            // By when it happened: an unlock made while the lock was offline is logged later
+            ->orderByDesc('date')->orderByDesc('time')->orderByDesc('id')
+            ->limit(10)
+            ->get()
+            ->map(fn (AccessLog $log) => $this->unlockRow($log))
+            ->all();
+    }
+
+    /** What the live unlock button follows - never an entry made at the door itself. */
+    private function myLastRemoteUnlock(): ?array
+    {
+        $log = AccessLog::with('device')
+            ->where('user_id', Auth::id())
             ->where('authentication_method', 'manual_remote')
             ->orderByDesc('id')
-            ->limit($limit)
-            ->get();
+            ->first();
+
+        return $log ? $this->unlockRow($log) : null;
+    }
+
+    /**
+     * What this faculty member can use at the door. The card number is shortened: a card
+     * can be copied from its full number, and a bypass card opens the door on its own.
+     */
+    private function myEnrollment(): array
+    {
+        $user   = Auth::user()->load(['activeRfidCard', 'activeFingerprints', 'activePin']);
+        $card   = $user->activeRfidCard;
+        $prints = $user->activeFingerprints;
+        $date   = fn ($at) => $at ? Carbon::parse($at)->format(DisplayFormat::DATE) : null;
+
+        $items = [
+            ['name' => 'RFID card', 'icon' => 'fa-id-card', 'enrolled' => (bool) $card,
+                'detail' => $card ? 'Ends in ' . substr($card->card_uid, -5) : null,
+                'since'  => $date($card?->assigned_at)],
+            ['name' => 'Fingerprints', 'icon' => 'fa-fingerprint', 'enrolled' => $prints->isNotEmpty(),
+                'detail' => $prints->isNotEmpty() ? $prints->count() . ' of ' . Fingerprint::PER_USER . ' fingers' : null,
+                'since'  => $date($prints->max('registered_at'))],
+            ['name' => 'PIN', 'icon' => 'fa-calculator', 'enrolled' => (bool) $user->activePin,
+                'detail' => $user->activePin ? 'Set' : null,
+                'since'  => $date($user->activePin?->assigned_at)],
+        ];
+        $missing = collect($items)->where('enrolled', false)->pluck('name')->all();
+
+        return [
+            'items'    => $items,
+            'bypass'   => (bool) $card?->bypass_mfa,
+            'can_open' => !$missing || $card?->bypass_mfa,
+            'message'  => match (true) {
+                (bool) $card?->bypass_mfa => 'Your card opens the door on its own. Keep it safe, and tell an administrator right away if you lose it.',
+                !$missing                 => 'To open the door, use your card, a fingerprint and your PIN together.',
+                default                   => 'You can\'t open the door at the lock yet. Missing: ' . implode(', ', $missing) . '. Ask an administrator to enroll you. You can still unlock it from this page.',
+            },
+        ];
     }
 
     /**
@@ -161,13 +214,17 @@ class FacultyDashboardController extends Controller
 
     private function unlockRow(AccessLog $log): array
     {
+        $denied = $log->access_type === 'denied';
+
         return [
             'id'     => $log->id,
             'door'   => $log->device?->device_name,
-            'state'  => $log->door_status,
-            'label'  => RemoteUnlock::label($log->door_status),
-            'date'   => $log->created_at?->format(DisplayFormat::DATE),
-            'at'     => $log->created_at?->format(DisplayFormat::TIME),
+            'how'    => AccessLog::METHODS[$log->authentication_method][0] ?? 'At the door',
+            'state'  => $denied ? 'denied' : $log->door_status,
+            'label'  => $denied ? 'Denied' : RemoteUnlock::label($log->door_status),
+            'reason' => $denied ? $log->denial_reason_label : null,
+            'date'   => $log->date_label,
+            'at'     => $log->time_label,
         ];
     }
 
