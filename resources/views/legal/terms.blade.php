@@ -15,7 +15,7 @@
     <p>
         These terms apply to everyone who uses TriLock, the computer-laboratory access-control system operated
         by {!! $org !!}: the web console, the faculty dashboard, and the RFID, fingerprint and PIN
-        credentials used at the door. By registering, signing in or using a credential, you agree to these terms
+        credentials used at the door. By signing in or using a credential, you agree to these terms
         and to the <a href="{{ route('legal.privacy') }}">Privacy Policy</a>.
     </p>
 

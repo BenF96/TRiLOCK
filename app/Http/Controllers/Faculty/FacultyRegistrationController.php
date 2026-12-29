@@ -39,9 +39,10 @@ class FacultyRegistrationController extends Controller
             'last_name'           => 'required|string|max:255',
             'email'               => 'required|email|max:255|unique:users,email',
             'password'            => ['required', 'confirmed', Password::min(8)->letters()->numbers()],
-            'accept_terms'        => 'accepted',
         ], [
-            'accept_terms.accepted' => 'You must agree to the Terms & Conditions and Privacy Policy to register.',
+            // Usually someone an admin already enrolled at the door: they have an account
+            'employee_student_id.unique' => 'This employee ID already has an account. If an administrator enrolled you, use "Set your password" below instead of registering.',
+            'email.unique'               => 'This email already has an account. If an administrator enrolled you, use "Set your password" below instead of registering.',
         ], [
             'employee_student_id' => 'employee ID',
         ]);
@@ -57,8 +58,6 @@ class FacultyRegistrationController extends Controller
             'role'                => 'faculty',
             'status'              => User::STATUS_PENDING, // until an admin approves it
         ]);
-        // Record of consent to the Terms and Privacy Policy (not mass-assignable)
-        $user->forceFill(['terms_accepted_at' => now()])->save();
 
         // A mail failure mustn't lose the registration: the pending count shows on Manage
         // Faculty regardless.

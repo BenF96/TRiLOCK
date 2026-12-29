@@ -6,7 +6,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
-/** Public Privacy Policy / Terms pages, and consent on faculty registration. */
+/** Public Privacy Policy / Terms pages. Registration itself doesn't ask for agreement. */
 class LegalPagesTest extends TestCase
 {
     use RefreshDatabase;
@@ -36,9 +36,9 @@ class LegalPagesTest extends TestCase
         $this->get('/terms')->assertSee('Sample State University');
     }
 
-    public function test_sign_in_and_registration_link_to_both()
+    public function test_sign_in_pages_link_to_both()
     {
-        foreach (['/login', '/register', '/forgot-password'] as $url) {
+        foreach (['/login', '/forgot-password'] as $url) {
             $this->get($url)->assertOk()
                 ->assertSee(route('legal.privacy'), false)->assertSee(route('legal.terms'), false);
         }
@@ -52,14 +52,12 @@ class LegalPagesTest extends TestCase
         ], $extra);
     }
 
-    public function test_registration_requires_agreeing_and_records_when()
+    public function test_registration_does_not_mention_or_require_the_terms()
     {
-        $this->post('/register', $this->registration())->assertSessionHasErrors('accept_terms');
-        $this->assertFalse(User::where('email', 'ada.tos@faculty.test')->exists());
+        $this->get('/register')->assertOk()->assertDontSee('accept_terms')
+            ->assertDontSee(route('legal.privacy'), false)->assertDontSee(route('legal.terms'), false);
 
-        $this->freezeSecond();
-        $this->post('/register', $this->registration(['accept_terms' => '1']))->assertSessionHasNoErrors();
-
-        $this->assertEquals(now(), User::where('email', 'ada.tos@faculty.test')->value('terms_accepted_at'));
+        $this->post('/register', $this->registration())->assertSessionHasNoErrors();
+        $this->assertNull(User::where('email', 'ada.tos@faculty.test')->firstOrFail()->terms_accepted_at);
     }
 }

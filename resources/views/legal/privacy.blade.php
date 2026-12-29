@@ -27,7 +27,7 @@
         <li>Your name, employee or student ID, email address and role (administrator, faculty, student or lab technician).</li>
         <li>An optional profile photo, if one is uploaded.</li>
         <li>For web accounts (administrators and faculty): your password, stored only as a one-way hash that cannot be turned back into the password.</li>
-        <li>For faculty who register themselves: when you agreed to these policies, and who approved or rejected the registration and when (with any reason given).</li>
+        <li>For faculty who register themselves: who approved or rejected the registration and when (with any reason given), and when you agreed to these policies if you were asked to when registering.</li>
     </ul>
 
     <h3>Door credentials</h3>
@@ -58,7 +58,7 @@
         <li>To run accounts: approving faculty accounts, password resets and security alerts.</li>
         <li>To keep the system working and secure.</li>
     </ul>
-    <p>We process this information because securing the laboratory and the equipment in it is a legitimate interest of the school, and, for faculty who register themselves, because you agree to it when you register. We do not use it for advertising, and we do not sell it.</p>
+    <p>We process this information because securing the laboratory and the equipment in it is a legitimate interest of the school. We do not use it for advertising, and we do not sell it.</p>
 
     <h2>3. Who can see it</h2>
     <ul>
@@ -93,7 +93,7 @@
         <li>ask what information we hold about you and get a copy of it;</li>
         <li>have inaccurate information corrected;</li>
         <li>object to processing, or ask for information to be deleted or blocked, where the law allows (a door credential can't work without its record, so deleting it also removes your door access);</li>
-        <li>withdraw consent you gave when registering, which closes your faculty account;</li>
+        <li>withdraw consent, if you gave it when registering, which closes your faculty account;</li>
         <li>complain to the National Privacy Commission.</li>
     </ul>
     <p>To use these rights, or for any question about this policy, contact {!! $contact !!}.</p>

@@ -69,7 +69,6 @@ class FacultyDashboardTest extends TestCase
             'email'                 => 'grace@faculty.test',
             'password'              => 'cobol1959',
             'password_confirmation' => 'cobol1959',
-            'accept_terms'          => '1',
             // Attempts to escalate are ignored
             'role'                  => 'admin',
             'status'                => 'active',

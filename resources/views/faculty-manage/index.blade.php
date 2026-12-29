@@ -22,6 +22,7 @@
             Faculty who register at <span class="font-mono text-cyan-300">/register</span> can't sign in until
             <strong class="text-white">you approve them here</strong>.
             Before approving, check the employee ID and name against school records: an approved faculty account can unlock the door remotely.
+            Faculty you enrolled yourself don't register: use <strong class="text-white">Send sign-in link</strong> on the Active tab.
         </p>
     </div>
 
@@ -126,6 +127,13 @@
                                 @elseif($tab === 'active')
                                     <a href="{{ route('enroll.wizard', ['user' => $f->id]) }}" title="Enroll their card, fingerprints and PIN so they can open the door without their phone"
                                        class="{{ $btn }} bg-cyan-600 hover:bg-cyan-500 text-white"><i class="fa-solid fa-id-card"></i> Enroll at door</a>
+                                    @unless($f->approved_at) {{-- added by an admin, so they never chose a password --}}
+                                        <form method="POST" action="{{ route('faculty-manage.sign-in-link', $f) }}">
+                                            @csrf
+                                            <button title="Email them a link to choose a password for the faculty dashboard"
+                                                    class="{{ $btn }} bg-slate-800 border border-slate-700 text-slate-200 hover:text-white"><i class="fa-solid fa-paper-plane"></i> Send sign-in link</button>
+                                        </form>
+                                    @endunless
                                     <form method="POST" action="{{ route('faculty-manage.suspend', $f) }}">
                                         @csrf
                                         <button class="{{ $btn }} bg-amber-500/15 border border-amber-500/40 text-amber-300 hover:bg-amber-500/25"><i class="fa-solid fa-user-lock"></i> Suspend</button>

@@ -5,9 +5,11 @@ namespace App\Http\Controllers;
 use App\Models\AccessLog;
 use App\Models\User;
 use App\Notifications\FacultyDecisionNotification;
+use App\Notifications\FacultySignInLinkNotification;
 use App\Support\RemoteUnlock;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Password;
 use Throwable;
 
 /**
@@ -127,6 +129,40 @@ class FacultyManagementController extends Controller
         $emailed = $this->notify($user, new FacultyDecisionNotification(false, $validated['reason'] ?? null));
 
         return $this->decided("{$user->full_name}'s registration was rejected.", $emailed);
+    }
+
+    /**
+     * Email faculty an admin added (enrolled at the door, never registered) a link to choose
+     * a password, so they can use the dashboard. It is an ordinary password-reset link: same
+     * page, same expiry, and it changes nothing until they use it.
+     */
+    public function sendSignInLink(User $user)
+    {
+        $this->ensureFaculty($user);
+
+        try {
+            $status = Password::sendResetLink(
+                ['id' => $user->id, 'role' => 'faculty', 'status' => User::STATUS_ACTIVE],
+                function (User $user, string $token) {
+                    try {
+                        $user->notify(new FacultySignInLinkNotification($token));
+                    } catch (Throwable $e) {
+                        Password::deleteToken($user); // so the admin can retry right away
+                        throw $e;
+                    }
+                }
+            );
+        } catch (Throwable $e) {
+            report($e);
+
+            return back()->with('error', "The sign-in link for {$user->full_name} could not be sent. Nothing was changed; please try again.");
+        }
+
+        return match ($status) {
+            Password::RESET_LINK_SENT => back()->with('success', "Sign-in link sent to {$user->email}. It works for " . config('auth.passwords.users.expire') . ' minutes.'),
+            Password::RESET_THROTTLED => back()->with('warning', "A link was just sent to {$user->full_name}. Wait a minute before sending another."),
+            default                   => back()->with('warning', "{$user->full_name} is not active, so no link was sent."),
+        };
     }
 
     public function suspend(User $user)
