@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="h-full scroll-smooth bg-[#090c21] text-slate-100 antialiased">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" class="h-full bg-[#090c21] text-slate-100 antialiased">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -21,19 +21,18 @@
     <div class="fixed bottom-0 right-1/4 w-150 h-75 bg-blue-600/10 rounded-full blur-[140px] pointer-events-none -z-10"></div>
 
     @php
-        $dashboard = route('faculty.dashboard');
-        $nav = [
-            ['Dashboard', 'fa-door-closed', $dashboard, request()->routeIs('faculty.dashboard')],
-            ['Unlocks', 'fa-clock-rotate-left', $dashboard . '#unlocks', false],
-            ['Enrollment', 'fa-id-badge', $dashboard . '#enrollment', false],
-            ['Camera', 'fa-camera', $dashboard . '#camera', false],
-            ['My Account', 'fa-user-gear', route('faculty.account'), request()->routeIs('faculty.account')],
-        ];
+        $nav = array_map(fn ($item) => [$item[0], $item[1], route($item[2]), request()->routeIs($item[2])], [
+            ['Dashboard', 'fa-door-closed', 'faculty.dashboard'],
+            ['Unlocks', 'fa-clock-rotate-left', 'faculty.unlocks'],
+            ['Enrollment', 'fa-id-badge', 'faculty.enrollment'],
+            ['Camera', 'fa-camera', 'faculty.camera'],
+            ['My Account', 'fa-user-gear', 'faculty.account'],
+        ]);
     @endphp
     <header x-data="{ menu: false }" @keydown.escape.window="menu = false" @click.outside="menu = false"
             class="bg-[#0c0f26]/95 border-b border-slate-800/80 sticky top-0 z-30 backdrop-blur-xl">
         <div class="px-6 h-20 flex items-center justify-between gap-4">
-            <a href="{{ $dashboard }}" class="flex items-center gap-3 shrink-0">
+            <a href="{{ route('faculty.dashboard') }}" class="flex items-center gap-3 shrink-0">
                 <img src="{{ asset('logo.svg') }}" alt="" class="w-10 h-10 rounded-xl">
                 <div>
                     <h1 class="text-lg font-bold text-white tracking-tight">TRILOCK Faculty</h1>

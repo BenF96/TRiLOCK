@@ -48,6 +48,9 @@ Route::post('/register', [FacultyRegistrationController::class, 'store'])
 Route::middleware(['auth', 'faculty'])->prefix('faculty')->name('faculty.')->group(function () {
     Route::get('/dashboard', [FacultyDashboardController::class, 'index'])->name('dashboard');
     Route::get('/status', [FacultyDashboardController::class, 'status'])->name('status');
+    Route::get('/unlocks', [FacultyDashboardController::class, 'unlocks'])->name('unlocks');
+    Route::get('/enrollment', [FacultyDashboardController::class, 'enrollment'])->name('enrollment');
+    Route::get('/camera', [FacultyDashboardController::class, 'camera'])->name('camera');
     Route::post('/unlock', [FacultyDashboardController::class, 'unlock'])
         ->middleware('throttle:10,1')->name('unlock');
     Route::get('/account', [FacultyAccountController::class, 'edit'])->name('account');

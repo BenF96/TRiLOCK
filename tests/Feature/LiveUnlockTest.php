@@ -54,7 +54,7 @@ class LiveUnlockTest extends TestCase
     {
         $this->wait()->assertOk()->assertJsonPath('command', null);
 
-        $this->unlock()->assertOk()->assertJsonPath('last_unlock.state', 'pending')->assertJsonPath('recent.0.state', 'pending');
+        $this->unlock()->assertOk()->assertJsonPath('last_unlock.state', 'pending');
         Http::assertNothingSent(); // no LAN push to sit through while the lock is waiting
 
         $id = $this->wait()->assertJsonPath('command', 'unlock')->json('command_id');

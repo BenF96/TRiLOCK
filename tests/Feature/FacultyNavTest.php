@@ -17,20 +17,35 @@ class FacultyNavTest extends TestCase
             'email' => 'ada@faculty.test', 'password' => 'engine1843', 'role' => 'faculty', 'status' => 'active']);
         $this->actingAs($ada);
 
-        foreach (['faculty.dashboard', 'faculty.account'] as $page) {
+        $pages = ['faculty.dashboard', 'faculty.unlocks', 'faculty.enrollment', 'faculty.camera', 'faculty.account'];
+        foreach ($pages as $page) {
             $html = $this->get(route($page))->assertOk()->getContent();
             $this->assertStringContainsString('aria-controls="faculty-menu"', $html);
-            // In the bar and in the burger menu, with the current page marked in both
-            foreach (['#unlocks', '#enrollment', '#camera'] as $section) {
-                $this->assertSame(2, substr_count($html, route('faculty.dashboard') . $section . '"'));
+            // Every page is in the bar and in the burger menu, the current one marked in both
+            foreach ($pages as $link) {
+                $marked = preg_match_all('/href="' . preg_quote(route($link), '/') . '"[^>]*aria-current="page"/', $html);
+                $this->assertSame($link === $page ? 2 : 0, $marked);
+                $this->assertGreaterThanOrEqual(2, substr_count($html, 'href="' . route($link) . '"'));
             }
             $this->assertSame(2, substr_count($html, 'action="' . route('logout') . '"'));
-            $this->assertSame(2, preg_match_all('/href="' . preg_quote(route($page), '/') . '"[^>]*aria-current="page"/', $html));
         }
+    }
 
-        $dashboard = $this->get(route('faculty.dashboard'))->getContent();
-        foreach (['unlocks', 'enrollment', 'camera'] as $id) {
-            $this->assertSame(1, substr_count($dashboard, 'id="' . $id . '"'));
+    public function test_dashboard_shows_only_the_doors_and_the_remote_unlock()
+    {
+        $this->withoutVite();
+        $ada = User::create(['employee_student_id' => 'FAC-1', 'first_name' => 'Ada', 'last_name' => 'Lovelace', 'name' => 'Ada Lovelace',
+            'email' => 'ada@faculty.test', 'password' => 'engine1843', 'role' => 'faculty', 'status' => 'active']);
+
+        $this->actingAs($ada)->get(route('faculty.dashboard'))->assertOk()->assertSee('Door Status')
+            ->assertDontSee('My Recent Unlocks')->assertDontSee('My Door Enrollment')->assertDontSee('My Camera Feed');
+        $this->getJson(route('faculty.status'))->assertOk()->assertExactJson(['devices' => $this->getJson(route('faculty.status'))->json('devices'), 'last_unlock' => null]);
+    }
+
+    public function test_the_new_pages_are_for_faculty_only()
+    {
+        foreach (['unlocks', 'enrollment', 'camera'] as $page) {
+            $this->get(route("faculty.{$page}"))->assertRedirect(route('login'));
         }
     }
 }

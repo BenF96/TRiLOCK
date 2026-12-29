@@ -7,7 +7,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
-/** The faculty dashboard lists unlocks made at the door as well as from the page. */
+/** The faculty Unlocks page lists unlocks made at the door as well as from the dashboard. */
 class FacultyRecentUnlocksTest extends TestCase
 {
     use RefreshDatabase;
@@ -35,16 +35,16 @@ class FacultyRecentUnlocksTest extends TestCase
         $this->log($ada, 'multi_factor_offline', '09:00:00'); // reported late by a lock that was offline
         $this->log($grace, 'multi_factor', '17:00:00');
 
-        $json = $this->actingAs($ada)->getJson(route('faculty.status'))->assertOk()->assertJsonCount(5, 'recent')->json();
+        $json = $this->actingAs($ada)->getJson(route('faculty.unlocks'))->assertOk()->assertJsonCount(5, 'items')->json();
 
-        $this->assertSame(['4:00:00 PM', '3:00:00 PM', '2:42:30 PM', '9:00:00 AM', '8:00:00 AM'], array_column($json['recent'], 'at'));
+        $this->assertSame(['4:00:00 PM', '3:00:00 PM', '2:42:30 PM', '9:00:00 AM', '8:00:00 AM'], array_column($json['items'], 'at'));
         $this->assertSame(['Attempt at the door', 'Bypass card', 'Card + fingerprint + PIN', 'Card + fingerprint + PIN (offline)', 'Remote unlock (dashboard)'],
-            array_column($json['recent'], 'how'));
-        $this->assertSame(['denied', 'Denied', 'Incorrect PIN'], [$json['recent'][0]['state'], $json['recent'][0]['label'], $json['recent'][0]['reason']]);
-        $this->assertSame('Unlocked', $json['recent'][2]['label']);
-        $this->assertSame('8:00:00 AM', $json['last_unlock']['at']); // the page's own unlock
+            array_column($json['items'], 'how'));
+        $this->assertSame(['denied', 'Denied', 'Incorrect PIN'], [$json['items'][0]['state'], $json['items'][0]['label'], $json['items'][0]['reason']]);
+        $this->assertSame('Unlocked', $json['items'][2]['label']);
+        $this->getJson(route('faculty.status'))->assertJsonPath('last_unlock.at', '8:00:00 AM'); // dashboard unlocks only
 
-        $this->get(route('faculty.dashboard'))->assertOk()->assertSee('My Recent Unlocks')->assertSee('Bypass card');
+        $this->get(route('faculty.unlocks'))->assertOk()->assertSee('My Recent Unlocks')->assertSee('Bypass card');
     }
 
     public function test_no_dashboard_unlock_yet_means_no_last_unlock()
@@ -52,6 +52,7 @@ class FacultyRecentUnlocksTest extends TestCase
         $ada = $this->faculty('Ada');
         $this->log($ada, 'multi_factor', '14:42:30');
 
-        $this->actingAs($ada)->getJson(route('faculty.status'))->assertJsonPath('last_unlock', null)->assertJsonCount(1, 'recent');
+        $this->actingAs($ada)->getJson(route('faculty.status'))->assertJsonPath('last_unlock', null);
+        $this->getJson(route('faculty.unlocks'))->assertJsonCount(1, 'items');
     }
 }

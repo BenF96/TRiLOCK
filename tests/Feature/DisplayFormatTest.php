@@ -35,9 +35,10 @@ class DisplayFormatTest extends TestCase
         $this->assertStringContainsString('"Dec 29, 2026","2:42:30 PM"', $csv);
 
         $this->flushSession();
-        $this->actingAs($ada)->getJson(route('faculty.status'))
-            ->assertJsonPath('recent.0.date', 'Dec 29, 2026')->assertJsonPath('recent.0.at', '2:42:30 PM')
-            ->assertJsonPath('captures.0.date', 'Dec 29, 2026')->assertJsonPath('captures.0.at', '2:42:30 PM');
+        $this->actingAs($ada)->getJson(route('faculty.unlocks'))
+            ->assertJsonPath('items.0.date', 'Dec 29, 2026')->assertJsonPath('items.0.at', '2:42:30 PM');
+        $this->getJson(route('faculty.camera'))
+            ->assertJsonPath('items.0.date', 'Dec 29, 2026')->assertJsonPath('items.0.at', '2:42:30 PM');
 
         // Stored values are untouched, so filters and sorting keep working
         $this->assertSame(['2026-12-29', '14:42:30'], [$log->fresh()->date, $log->fresh()->time]);

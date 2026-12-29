@@ -7,7 +7,7 @@ use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
-/** "My Camera Feed" on the faculty dashboard: their own door photos and nobody else's. */
+/** "My Camera Feed" page for faculty: their own door photos and nobody else's. */
 class FacultyCameraFeedTest extends TestCase
 {
     use RefreshDatabase;
@@ -34,23 +34,23 @@ class FacultyCameraFeedTest extends TestCase
         $this->log($grace, 'grace-in');
         $this->log(null, 'stranger', 'denied', 'rfid_not_recognized');
 
-        $this->actingAs($ada)->get(route('faculty.dashboard'))->assertOk()->assertSee('My Camera Feed')
+        $this->actingAs($ada)->get(route('faculty.camera'))->assertOk()->assertSee('My Camera Feed')
             ->assertSee('ada-in')->assertDontSee('grace-in')->assertDontSee('stranger');
 
-        $this->getJson(route('faculty.status'))->assertOk()->assertJsonCount(2, 'captures')
-            ->assertJsonPath('captures.0.url', 'https://img.test/ada-denied.jpg')
-            ->assertJsonPath('captures.0.reason', 'Incorrect PIN')->assertJsonPath('captures.0.granted', false)
-            ->assertJsonPath('captures.1.granted', true);
+        $this->getJson(route('faculty.camera'))->assertOk()->assertJsonCount(2, 'items')
+            ->assertJsonPath('items.0.url', 'https://img.test/ada-denied.jpg')
+            ->assertJsonPath('items.0.reason', 'Incorrect PIN')->assertJsonPath('items.0.granted', false)
+            ->assertJsonPath('items.1.granted', true);
         $this->get(route('camera.index'))->assertRedirect(); // everyone's photos stay admin-only
     }
 
-    public function test_feed_keeps_to_the_latest_eight()
+    public function test_feed_keeps_to_the_latest_twelve()
     {
         $ada = $this->faculty('Ada');
-        foreach (range(1, 10) as $i) {
+        foreach (range(1, 14) as $i) {
             $this->log($ada, "p{$i}");
         }
-        $this->actingAs($ada)->getJson(route('faculty.status'))->assertJsonCount(8, 'captures')
-            ->assertJsonPath('captures.0.url', 'https://img.test/p10.jpg');
+        $this->actingAs($ada)->getJson(route('faculty.camera'))->assertJsonCount(12, 'items')
+            ->assertJsonPath('items.0.url', 'https://img.test/p14.jpg');
     }
 }

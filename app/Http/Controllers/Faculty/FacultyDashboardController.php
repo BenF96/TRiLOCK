@@ -33,11 +33,32 @@ class FacultyDashboardController extends Controller
         return view('faculty.dashboard', [
             'mainControllers' => $mainControllers,
             'devices'         => $this->deviceStates($mainControllers),
-            'myUnlocks'       => $this->myRecent(),
             'lastUnlock'      => $this->myLastRemoteUnlock(),
-            'myCaptures'      => $this->myCaptures(),
-            'enrollment'      => $this->myEnrollment(),
         ]);
+    }
+
+    /** Their latest unlocks. The page asks for the same address as JSON to stay current. */
+    public function unlocks(Request $request)
+    {
+        RemoteUnlock::expireStale();
+
+        return $this->feed($request, 'faculty.unlocks', $this->myRecent());
+    }
+
+    /** Door camera photos of their own attempts, kept current the same way. */
+    public function camera(Request $request)
+    {
+        return $this->feed($request, 'faculty.camera', $this->myCaptures());
+    }
+
+    public function enrollment()
+    {
+        return view('faculty.enrollment', ['enrollment' => $this->myEnrollment()]);
+    }
+
+    private function feed(Request $request, string $view, array $items)
+    {
+        return $request->expectsJson() ? response()->json(['items' => $items]) : view($view, ['items' => $items]);
     }
 
     /**
@@ -53,8 +74,6 @@ class FacultyDashboardController extends Controller
         return response()->json([
             'devices'     => $this->deviceStates($mainControllers),
             'last_unlock' => $this->myLastRemoteUnlock(),
-            'recent'      => $this->myRecent(),
-            'captures'    => $this->myCaptures(),
         ]);
     }
 
@@ -134,7 +153,7 @@ class FacultyDashboardController extends Controller
             ->where('user_id', Auth::id())
             // By when it happened: an unlock made while the lock was offline is logged later
             ->orderByDesc('date')->orderByDesc('time')->orderByDesc('id')
-            ->limit(10)
+            ->limit(20)
             ->get()
             ->map(fn (AccessLog $log) => $this->unlockRow($log))
             ->all();
@@ -183,7 +202,7 @@ class FacultyDashboardController extends Controller
             'message'  => match (true) {
                 (bool) $card?->bypass_mfa => 'Your card opens the door on its own. Keep it safe, and tell an administrator right away if you lose it.',
                 !$missing                 => 'To open the door, use your card, a fingerprint and your PIN together.',
-                default                   => 'You can\'t open the door at the lock yet. Missing: ' . implode(', ', $missing) . '. Ask an administrator to enroll you. You can still unlock it from this page.',
+                default                   => 'You can\'t open the door at the lock yet. Missing: ' . implode(', ', $missing) . '. Ask an administrator to enroll you. You can still unlock it from the dashboard.',
             },
         ];
     }
@@ -199,7 +218,7 @@ class FacultyDashboardController extends Controller
             ->where('user_id', Auth::id())
             ->whereNotNull('captured_image')
             ->orderByDesc('id')
-            ->limit(8)
+            ->limit(12)
             ->get()
             ->map(fn (AccessLog $log) => [
                 'id'      => $log->id,
