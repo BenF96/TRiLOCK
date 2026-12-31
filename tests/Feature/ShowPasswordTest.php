@@ -13,7 +13,10 @@ class ShowPasswordTest extends TestCase
     {
         $this->withoutVite();
 
-        foreach (['/register', '/reset-password/some-token?email=ada@faculty.test'] as $url) {
+        $ada = \App\Models\User::factory()->create(['role' => 'faculty', 'status' => 'active', 'email' => 'ada@faculty.test']);
+        $token = \Illuminate\Support\Facades\Password::createToken($ada); // a dead link shows no form
+
+        foreach (['/register', "/reset-password/{$token}?email=ada@faculty.test"] as $url) {
             $html = $this->get($url)->assertOk()->getContent();
             $this->assertSame(2, substr_count($html, 'aria-label="Show or hide password"'), $url);
             foreach (['password', 'password_confirmation'] as $id) {

@@ -2,7 +2,10 @@
 
 namespace App\Providers;
 
+use App\Support\PasswordLink;
+use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
@@ -36,6 +39,15 @@ class AppServiceProvider extends ServiceProvider
         Mail::extend('brevo', fn () => (new BrevoTransportFactory)->create(
             new Dsn('brevo+api', 'default', config('services.brevo.key'))
         ));
+
+        // Laravel's reset email, plus a dated subject and a note that older links are dead.
+        ResetPassword::toMailUsing(fn ($notifiable, string $token) => (new MailMessage)
+            ->subject(PasswordLink::subject('Reset your password'))
+            ->line('You are receiving this email because we received a password reset request for your account.')
+            ->action('Reset Password', route('password.reset', ['token' => $token, 'email' => $notifiable->getEmailForPasswordReset()]))
+            ->line('This password reset link will expire in '.config('auth.passwords.users.expire').' minutes.')
+            ->line('Only the newest link works: if you were sent more than one, use the latest email.')
+            ->line('If you did not request a password reset, no further action is required.'));
 
         if ($this->app->environment('production')) {
             URL::forceScheme('https');

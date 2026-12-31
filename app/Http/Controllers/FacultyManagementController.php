@@ -6,6 +6,7 @@ use App\Models\AccessLog;
 use App\Models\User;
 use App\Notifications\FacultyDecisionNotification;
 use App\Notifications\FacultySignInLinkNotification;
+use App\Support\PasswordLink;
 use App\Support\RemoteUnlock;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -52,7 +53,10 @@ class FacultyManagementController extends Controller
             ->paginate(15)
             ->withQueryString();
 
-        return view('faculty-manage.index', compact('tab', 'counts', 'faculty', 'search'));
+        // Sending another link cancels a working one, so the page asks first
+        $liveLinks = $tab === 'active' ? PasswordLink::liveSentAt($faculty->pluck('email')) : collect();
+
+        return view('faculty-manage.index', compact('tab', 'counts', 'faculty', 'search', 'liveLinks'));
     }
 
     /** Door activity of faculty members: remote unlocks from their dashboard and entries at the door. */
@@ -135,11 +139,18 @@ class FacultyManagementController extends Controller
     /**
      * Email faculty an admin added (enrolled at the door, never registered) a link to choose
      * a password, so they can use the dashboard. It is an ordinary password-reset link: same
-     * page, same expiry, and it changes nothing until they use it.
+     * page, same expiry, and it changes nothing until they use it. It does cancel any link
+     * they already have, so replacing a working one takes an explicit 'resend'.
      */
-    public function sendSignInLink(User $user)
+    public function sendSignInLink(Request $request, User $user)
     {
         $this->ensureFaculty($user);
+
+        $sentAt = PasswordLink::liveSentAt([$user->email])->first();
+        if ($sentAt && $user->status === User::STATUS_ACTIVE && !$request->boolean('resend')
+            && !Password::getRepository()->recentlyCreatedToken($user)) {
+            return back()->with('warning', "Nothing was sent: the link emailed to {$user->full_name} at {$sentAt->format('g:i A')} still works. Ask them to open their newest email, or choose \"Send sign-in link\" again to replace it.");
+        }
 
         try {
             $status = Password::sendResetLink(

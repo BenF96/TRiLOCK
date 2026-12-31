@@ -77,7 +77,7 @@
                 </thead>
                 <tbody class="divide-y divide-slate-800/60">
                 @foreach($faculty as $f)
-                    <tr class="align-top hover:bg-slate-900/40 transition" x-data="{ rejecting: false, deleting: false }">
+                    <tr class="align-top hover:bg-slate-900/40 transition" x-data="{ rejecting: false, deleting: false, resending: false }">
                         <td class="py-4 px-5">
                             <div class="font-semibold text-white">{{ $f->full_name }}</div>
                             <a href="{{ route('users.edit', $f) }}" class="text-[11px] text-slate-500 hover:text-cyan-300">Edit profile</a>
@@ -133,7 +133,8 @@
                                        class="{{ $btn }} bg-cyan-600 hover:bg-cyan-500 text-white"><i class="fa-solid fa-id-card"></i> Enroll at door</a>
                                     @endif
                                     @unless($f->approved_at) {{-- added by an admin, so they never chose a password --}}
-                                        <form method="POST" action="{{ route('faculty-manage.sign-in-link', $f) }}">
+                                        <form method="POST" action="{{ route('faculty-manage.sign-in-link', $f) }}"
+                                              @if($liveLinks->has($f->email)) @submit.prevent="resending = !resending" @endif>
                                             @csrf
                                             <button title="Email them a link to choose a password for the faculty dashboard"
                                                     class="{{ $btn }} bg-slate-800 border border-slate-700 text-slate-200 hover:text-white"><i class="fa-solid fa-paper-plane"></i> Send sign-in link</button>
@@ -157,6 +158,19 @@
                                 <button type="button" @click="deleting = !deleting" title="Delete the account and its door enrollment"
                                         class="{{ $btn }} bg-slate-900 border border-slate-800 text-slate-400 hover:text-rose-300 hover:border-rose-500/40"><i class="fa-solid fa-trash"></i> Delete</button>
                             </div>
+
+                            @if(!$f->approved_at && $liveLinks->has($f->email))
+                                <form method="POST" action="{{ route('faculty-manage.sign-in-link', $f) }}" x-show="resending" x-cloak
+                                      class="mt-3 ml-auto max-w-sm p-3 rounded-xl bg-amber-500/10 border border-amber-500/40 text-xs text-amber-200 text-left">
+                                    @csrf
+                                    <input type="hidden" name="resend" value="1">
+                                    <p>The link sent at <strong>{{ $liveLinks[$f->email]->format('g:i A') }}</strong> still works. Sending another cancels it. Ask them to open their newest email first.</p>
+                                    <div class="mt-2 flex justify-end gap-2">
+                                        <button type="button" @click="resending = false" class="{{ $btn }} bg-slate-800 border border-slate-700 text-slate-200">Keep current link</button>
+                                        <button class="{{ $btn }} bg-amber-500/15 border border-amber-500/40 text-amber-300 hover:bg-amber-500/25">Send a new link</button>
+                                    </div>
+                                </form>
+                            @endif
 
                             <form method="POST" action="{{ route('faculty-manage.destroy', $f) }}" x-show="deleting" x-cloak
                                   class="mt-3 ml-auto max-w-sm p-3 rounded-xl bg-rose-600/10 border border-rose-500/40 text-xs text-rose-200 text-left">

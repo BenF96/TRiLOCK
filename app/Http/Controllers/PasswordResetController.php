@@ -57,12 +57,24 @@ class PasswordResetController extends Controller
         return back()->with('status', self::GENERIC_SENT);
     }
 
+    /**
+     * A dead link says so straight away instead of after a new password is typed. The page is
+     * the same for a wrong token and an unknown email, and padded like the form above.
+     */
     public function showResetForm(Request $request, string $token)
     {
-        return view('auth.reset-password', [
-            'token' => $token,
-            'email' => $request->query('email', ''),
-        ]);
+        $email = $request->query('email');
+        $email = is_string($email) ? $email : '';
+
+        $works = app(Timebox::class)->call(function () use ($email, $token) {
+            $user = $email === '' ? null : Password::getUser(['email' => $email] + self::ELIGIBLE);
+
+            return $user !== null && Password::tokenExists($user, $token);
+        }, min(1000, config('auth.passwords.users.min_response_ms', 0)) * 1000);
+
+        return $works
+            ? view('auth.reset-password', compact('token', 'email'))
+            : view('auth.reset-link-invalid');
     }
 
     public function reset(Request $request)

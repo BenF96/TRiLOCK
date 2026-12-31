@@ -79,6 +79,32 @@ class FacultySignInLinkTest extends TestCase
         Notification::assertCount(1); // faculty can't use the admin action
     }
 
+    public function test_replacing_a_working_link_needs_confirmation()
+    {
+        Notification::fake();
+        $page = fn () => $this->actingAs($this->admin)->get(route('faculty-manage.index', ['tab' => 'active']));
+        $page()->assertDontSee('Sending another cancels it');
+
+        $this->send($this->ada)->assertSessionHas('success');
+        $page()->assertSee('Sending another cancels it');
+        $token = fn () => DB::table('password_reset_tokens')->where('email', 'ada@faculty.test')->value('token');
+        $first = $token();
+
+        $this->travel(5)->minutes();
+        $this->send($this->ada)->assertSessionHas('warning', fn ($m) => str_contains($m, 'still works'));
+        Notification::assertCount(1);
+        $this->assertSame($first, $token());
+
+        $this->post(route('faculty-manage.sign-in-link', $this->ada), ['resend' => 1])->assertSessionHas('success');
+        Notification::assertCount(2);
+        $this->assertNotSame($first, $token());
+
+        // An expired link has nothing to protect
+        $this->travel(61)->minutes();
+        $page()->assertDontSee('Sending another cancels it');
+        $this->send($this->ada)->assertSessionHas('success');
+    }
+
     public function test_a_mail_failure_is_reported_and_can_be_retried_at_once()
     {
         Mail::extend('broken', fn () => throw new \RuntimeException('mail down'));
